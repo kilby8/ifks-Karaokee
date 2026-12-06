@@ -1,5 +1,9 @@
 import { ParsedFilename, parseKaraokeFilename } from './filenameParser';
-import { TrackRow, upsertTrack } from '../db/database';
+import { FileRecord, groupKaraokeFiles } from './libraryGrouping';
+import { TrackRow, upsertTracks } from '../db/database';
+import { buildSearchText } from '../search/normalize';
+
+export type { FileRecord } from './libraryGrouping';
 
 export type LocalAIClassification = {
   genre?: string;
@@ -8,47 +12,58 @@ export type LocalAIClassification = {
   confidence?: number;
 };
 
-export type FileRecord = {
-  path: string;
-  name: string;
-};
-
 export type LocalModelClassifier = (entry: ParsedFilename) => Promise<LocalAIClassification>;
+
 const TOP_HIT_THRESHOLD = 0.7;
+const BATCH_SIZE = 500;
 
-function normalizeSearch(artist: string, title: string) {
-  return `${artist} ${title}`.toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
-function toTrackId(path: string) {
-  return `track:${path.toLowerCase()}`;
-}
-
-function isTopHit(classification: LocalAIClassification) {
-  return (classification.topHitScore || 0) >= TOP_HIT_THRESHOLD ? 1 : 0;
-}
-
-export async function indexLocalLibrary(
+export function buildTrackRows(
   files: FileRecord[],
-  classifyWithOnDeviceModel: LocalModelClassifier
-) {
-  for (const file of files) {
-    const parsed = parseKaraokeFilename(file.name);
-    const classification = await classifyWithOnDeviceModel(parsed);
-
-    const row: TrackRow = {
-      id: toTrackId(file.path),
+  classifications: Map<string, LocalAIClassification> = new Map()
+): TrackRow[] {
+  return groupKaraokeFiles(files).map((entry) => {
+    const parsed = parseKaraokeFilename(entry.primary.name);
+    const classification = classifications.get(entry.primary.path) || {};
+    return {
+      id: `track:${entry.primary.path}`,
       artist: parsed.artist,
       title: parsed.title,
-      extension: parsed.extension,
-      source_path: file.path,
-      search_text: normalizeSearch(parsed.artist, parsed.title),
-      is_top_hit: isTopHit(classification),
+      extension: entry.format,
+      source_path: entry.primary.path,
+      cdg_path: entry.cdgPath,
+      lrc_path: entry.lrcPath,
+      disc_id: parsed.discId,
+      search_text: buildSearchText(parsed.artist, parsed.title),
+      is_top_hit: (classification.topHitScore || 0) >= TOP_HIT_THRESHOLD ? 1 : 0,
       play_count: 0,
       last_sung_at: null,
-      metadata_json: JSON.stringify(classification),
+      metadata_json: Object.keys(classification).length ? JSON.stringify(classification) : null,
     };
+  });
+}
 
-    upsertTrack(row);
+/**
+ * Indexes a list of files. The classifier is optional; pass one when an
+ * on-device model is available. Rows are written in batched transactions.
+ */
+export async function indexLocalLibrary(
+  files: FileRecord[],
+  classifyWithOnDeviceModel?: LocalModelClassifier
+): Promise<number> {
+  const classifications = new Map<string, LocalAIClassification>();
+  if (classifyWithOnDeviceModel) {
+    for (const entry of groupKaraokeFiles(files)) {
+      try {
+        classifications.set(entry.primary.path, await classifyWithOnDeviceModel(parseKaraokeFilename(entry.primary.name)));
+      } catch {
+        // A failed classification should not stop indexing the song.
+      }
+    }
   }
+
+  const rows = buildTrackRows(files, classifications);
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    upsertTracks(rows.slice(i, i + BATCH_SIZE));
+  }
+  return rows.length;
 }

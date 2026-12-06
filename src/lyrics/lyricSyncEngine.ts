@@ -28,10 +28,19 @@ export function getSyncedLyricState(
   const activeLine = activeLineIndex >= 0 ? lrcLines[activeLineIndex] : null;
   const nextLine = activeLineIndex >= 0 ? lrcLines[activeLineIndex + 1] || null : null;
 
+  // Binary search: CDG has ~300 packets a second, so a linear scan on every
+  // render gets slow late in a song.
   let activeCdgFrame: CdgFrame | null = null;
-  for (let i = 0; i < cdgFrames.length; i += 1) {
-    if (cdgFrames[i].atMs <= positionMs) activeCdgFrame = cdgFrames[i];
-    else break;
+  left = 0;
+  right = cdgFrames.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (cdgFrames[mid].atMs <= positionMs) {
+      activeCdgFrame = cdgFrames[mid];
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
   }
 
   return { activeLine, nextLine, activeCdgFrame };
