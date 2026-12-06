@@ -1,0 +1,88 @@
+name: Android release
+
+# Every merge to main builds a signed APK and publishes it as a GitHub release
+# tagged build-<run number>. The app checks the latest release and offers it.
+on:
+  push:
+    branches: [main]
+  # Pull requests that touch the build only check that the APK builds.
+  pull_request:
+    paths: ['.github/workflows/android-release.yml', 'package.json', 'package-lock.json', 'app.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+
+      - name: Set the Android version code to the build number
+        run: |
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.android = { ...app.expo.android, versionCode: Number(process.env.BUILD_NUMBER) };
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+
+      - run: npx expo prebuild --platform android --no-install
+
+      - name: Install the signing key
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "No signing key on pull requests; this build is only a check."
+            exit 0
+          fi
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "::error::Add the ANDROID_KEYSTORE_B64 repository secret so every build is signed with the same key."
+            exit 1
+          fi
+          # The Expo template signs release builds with app/debug.keystore
+          # (alias androiddebugkey, password android); this key matches that.
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/debug.keystore
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Keep the pull request build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IKFS-Karaoke-check
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="IKFS-Karaoke-build-${BUILD_NUMBER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          gh release create "build-${BUILD_NUMBER}" "$APK" \
+            --title "IKFS Karaoke build ${BUILD_NUMBER}" \
+            --notes "Built from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)" \
+            --target "$GITHUB_SHA"

@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { initDatabase } from './src/db/database';
 import { LibraryManager } from './src/library/LibraryManager';
 import { ShowConsole } from './src/show/ShowConsole';
+import { UpdateBanner } from './src/update/UpdateBanner';
 import { darkKJTheme } from './src/ui/theme';
 
 type Tab = 'console' | 'library';
@@ -20,6 +21,7 @@ export default function App() {
         Android content clear of the status bar and navigation bar. */}
     <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar style="light" />
+      <UpdateBanner />
       <Text style={styles.title}>IKFS Karaoke Console</Text>
       <View style={styles.tabs}>
         {(['console', 'library'] as Tab[]).map((t) => (
