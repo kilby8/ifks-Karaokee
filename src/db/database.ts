@@ -45,6 +45,14 @@ const SCHEMA = `
     singer_name TEXT,
     sung_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS singer_song_prefs (
+    singer_key TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    key_shift INTEGER NOT NULL DEFAULT 0,
+    tempo REAL NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (singer_key, track_id)
+  );
   CREATE INDEX IF NOT EXISTS idx_tracks_top_hit ON tracks(is_top_hit);
   CREATE INDEX IF NOT EXISTS idx_tracks_last_sung ON tracks(last_sung_at DESC);
   CREATE INDEX IF NOT EXISTS idx_tracks_artist_title ON tracks(artist, title);
@@ -132,4 +140,23 @@ export function markTrackSung(trackId: string, singerName?: string, sungAt = Dat
       );
     }
   });
+}
+
+/** All remembered key/tempo settings, keyed like `preferenceKey()` in show/rotation. */
+export function loadKeyPreferences(): Record<string, { keyShift: number; tempo: number }> {
+  const rows = getDb().getAllSync<{ singer_key: string; track_id: string; key_shift: number; tempo: number }>(
+    'SELECT singer_key, track_id, key_shift, tempo FROM singer_song_prefs',
+    []
+  );
+  const prefs: Record<string, { keyShift: number; tempo: number }> = {};
+  for (const row of rows) prefs[`${row.singer_key}|${row.track_id}`] = { keyShift: row.key_shift, tempo: row.tempo };
+  return prefs;
+}
+
+export function saveKeyPreference(singerKey: string, trackId: string, keyShift: number, tempo: number) {
+  getDb().runSync(
+    `INSERT INTO singer_song_prefs (singer_key, track_id, key_shift, tempo, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(singer_key, track_id) DO UPDATE SET key_shift = excluded.key_shift, tempo = excluded.tempo, updated_at = excluded.updated_at`,
+    [singerKey, trackId, keyShift, tempo, Date.now()]
+  );
 }
