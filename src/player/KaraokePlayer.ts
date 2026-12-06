@@ -1,4 +1,4 @@
-import { File } from 'expo-file-system';
+import { files } from '../platform/files';
 import { AudioBuffer, AudioBufferSourceNode, AudioContext } from 'react-native-audio-api';
 import { clampKey, clampTempo, engineParams } from './keyTempo';
 import { PlaybackClock } from './playbackClock';
@@ -36,7 +36,7 @@ export class KaraokePlayer {
 
   async load(audioUri: string, settings: { keyShift: number; tempo: number } = { keyShift: 0, tempo: 1 }) {
     this.stop();
-    const bytes = await new File(audioUri).bytes();
+    const bytes = await files.readBytes(audioUri);
     const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     this.buffer = await this.context.decodeAudioData(arrayBuffer);
     this.clock = new PlaybackClock(this.buffer.duration);

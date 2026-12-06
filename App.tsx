@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { initDatabase } from './src/db/database';
+import { prepareDatabase } from './src/db/database';
 import { LibraryManager } from './src/library/LibraryManager';
 import { ShowConsole } from './src/show/ShowConsole';
 import { UpdateBanner } from './src/update/UpdateBanner';
@@ -12,8 +12,22 @@ type Tab = 'console' | 'library';
 
 export default function App() {
   // Tables must exist before the first query.
-  useMemo(() => initDatabase(), []);
+  const [ready, setReady] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
+  useEffect(() => {
+    prepareDatabase()
+      .then(() => setReady(true))
+      .catch((e) => setDbError(e instanceof Error ? e.message : String(e)));
+  }, []);
   const [tab, setTab] = useState<Tab>('console');
+
+  if (!ready) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Text style={styles.subtitle}>{dbError ? `Could not open the song database: ${dbError}` : 'Loading…'}</Text>
+      </View>
+    );
+  }
 
   return (
     <SafeAreaProvider>

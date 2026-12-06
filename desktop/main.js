@@ -1,0 +1,100 @@
+// IKFS Karaoke for Windows. Serves the app's web build (desktop/app, made by
+// `npx expo export --platform web`) in a window, gives it file access through
+// preload.js, and updates itself from the latest GitHub release.
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { autoUpdater } = require('electron-updater');
+
+const APP_DIR = path.join(__dirname, 'app');
+
+// A secure custom scheme, so the page gets cross-origin isolation (needed by
+// the SQLite database) and browser storage, like a real website.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+]);
+
+function serveApp() {
+  protocol.handle('app', async (request) => {
+    const { pathname } = new URL(request.url);
+    let file = path.normalize(path.join(APP_DIR, decodeURIComponent(pathname)));
+    if (!file.startsWith(APP_DIR)) return new Response('Not found', { status: 404 });
+    try {
+      if ((await fs.stat(file)).isDirectory()) file = path.join(file, 'index.html');
+    } catch {
+      file = path.join(APP_DIR, 'index.html'); // single-page app
+    }
+    const response = await net.fetch(pathToFileURL(file).toString());
+    const headers = new Headers(response.headers);
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+    headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+    if (file.endsWith('.wasm')) headers.set('Content-Type', 'application/wasm');
+    return new Response(response.body, { status: response.status, headers });
+  });
+}
+
+function registerFileAccess() {
+  ipcMain.handle('ikfs:pickFolder', async (_e, initial) => {
+    const result = await dialog.showOpenDialog({
+      title: 'Choose your karaoke folder',
+      defaultPath: initial || undefined,
+      properties: ['openDirectory'],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+  ipcMain.handle('ikfs:listFolder', async (_e, folder) => {
+    const entries = await fs.readdir(folder, { withFileTypes: true });
+    return entries.map((d) => ({ name: d.name, path: path.join(folder, d.name), isFolder: d.isDirectory() }));
+  });
+  ipcMain.handle('ikfs:exists', async (_e, p) => {
+    try {
+      await fs.access(p);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  ipcMain.handle('ikfs:readFile', async (_e, p) => new Uint8Array(await fs.readFile(p)));
+  ipcMain.handle('ikfs:writeFile', async (_e, p, data) => {
+    await fs.mkdir(path.dirname(p), { recursive: true });
+    await fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data));
+  });
+  ipcMain.handle('ikfs:deleteFile', async (_e, p) => fs.rm(p, { force: true }));
+  ipcMain.handle('ikfs:cacheFolder', async (_e, parts) => {
+    const dir = path.join(app.getPath('userData'), 'cache', ...parts);
+    await fs.mkdir(dir, { recursive: true });
+    return dir;
+  });
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    backgroundColor: '#0B0E13',
+    title: 'IKFS Karaoke',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  // Links (e.g. GitHub) open in the normal browser, not inside the app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.loadURL('app://ikfs/');
+}
+
+app.whenReady().then(() => {
+  serveApp();
+  registerFileAccess();
+  createWindow();
+  if (app.isPackaged) {
+    // Downloads a newer build in the background and installs it on quit,
+    // with a Windows notification when it's ready.
+    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  }
+});
+
+app.on('window-all-closed', () => app.quit());

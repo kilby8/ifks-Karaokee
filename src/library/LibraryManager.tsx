@@ -25,11 +25,11 @@ export function LibraryManager() {
   const chosen = visibleSelection(selected, visibleIds);
   const everySelected = allSelected(selected, visibleIds);
 
-  const runDelete = useCallback(() => {
+  const runDelete = useCallback(async () => {
     const paths = deleteTracks(chosen);
     let message = `Removed ${chosen.length} song${chosen.length === 1 ? '' : 's'} from the library.`;
     if (deleteFiles) {
-      const { deleted, failed } = deleteFilesFromDevice(paths);
+      const { deleted, failed } = await deleteFilesFromDevice(paths);
       message += ` Deleted ${deleted.length} file${deleted.length === 1 ? '' : 's'}.`;
       if (failed.length) message += ` ${failed.length} could not be deleted.`;
     }

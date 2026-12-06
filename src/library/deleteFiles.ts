@@ -1,13 +1,14 @@
-import { File } from 'expo-file-system';
+import { files } from '../platform/files';
 
 /** Deletes files from the device. Missing files count as deleted; failures are reported, not thrown. */
-export function deleteFilesFromDevice(paths: string[]): { deleted: string[]; failed: { path: string; error: string }[] } {
+export async function deleteFilesFromDevice(
+  paths: string[]
+): Promise<{ deleted: string[]; failed: { path: string; error: string }[] }> {
   const deleted: string[] = [];
   const failed: { path: string; error: string }[] = [];
   for (const path of paths) {
     try {
-      const file = new File(path.includes('://') ? path : `file://${path}`);
-      if (file.exists) file.delete();
+      await files.deleteFile(path);
       deleted.push(path);
     } catch (error) {
       failed.push({ path, error: error instanceof Error ? error.message : String(error) });
