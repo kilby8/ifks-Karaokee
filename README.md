@@ -2,19 +2,34 @@
 
 IKFS boilerplate for a high-performance Expo/React Native karaoke manager.
 
+## Getting started
+
+```bash
+npm install
+npm start          # Expo dev server; press "a" for Android
+npm run typecheck  # TypeScript
+npm test           # unit tests
+```
+
+The app uses native modules (SQLite, Skia), so run it in a development build
+(`npx expo run:android`) rather than Expo Go if a module is missing there.
+
 ## Architecture
 
 See `docs/ARCHITECTURE.md` for the full architecture and integration notes.
 
 ## Boilerplate modules
 
-- `src/db/database.ts`: SQLite schema, indexes, and FTS setup.
-- `src/metadata/filenameParser.ts`: inconsistent karaoke filename parsing.
-- `src/metadata/metadataEngine.ts`: directory scan + local AI categorization + DB upsert.
+- `src/db/database.ts`: SQLite schema, batched upserts, and `markTrackSung()` for play counts and singer history.
+- `src/metadata/filenameParser.ts`: karaoke filename parsing (disc codes like `SC8123-05`, `[MP3+G]` tags, `Artist - Title`).
+- `src/metadata/libraryGrouping.ts`: pairs `.mp3` + `.cdg` (MP3+G) and `.mp3` + `.lrc` into one song.
+- `src/metadata/metadataEngine.ts`: builds track rows (optional on-device AI categorization) and writes them in batched transactions.
 - `src/lyrics/lrcParser.ts`: `.lrc` parser.
 - `src/lyrics/cdgDecoder.ts`: `.cdg` frame decoder interface.
 - `src/lyrics/lyricSyncEngine.ts`: frame-perfect timeline synchronization.
 - `src/lyrics/LyricCanvasRenderer.tsx`: canvas-based rendering template.
-- `src/search/smartSearch.ts`: fuzzy search with Top Hits + Recent Singer weighting.
+- `src/search/normalize.ts`: one normalization for indexing and queries (apostrophes, `AC/DC`, accents).
+- `src/search/ranking.ts`: word-by-word fuzzy ranking (any word order, typos) + Top Hit and recently-sung boosts.
+- `src/search/smartSearch.ts`: SQL candidate fetch + ranking.
 - `src/ai/geminiNanoAnalyzer.ts`: Gemini Nano 10-second quality/vocal analysis template.
 - `src/ui/theme.ts`: dark mode KJ theme tokens.
