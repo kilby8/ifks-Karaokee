@@ -3,24 +3,10 @@ import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { initDatabase } from './src/db/database';
 import { LibraryManager } from './src/library/LibraryManager';
+import { ShowConsole } from './src/show/ShowConsole';
 import { darkKJTheme } from './src/ui/theme';
-import { smartSearch } from './src/search/smartSearch';
 
 type Tab = 'console' | 'library';
-
-function Console() {
-  const demo = useMemo(() => smartSearch('queen bohemian rhapsody', 5), []);
-  return (
-    <View style={styles.card}>
-      {demo.length === 0 && <Text style={styles.subtitle}>No songs indexed yet.</Text>}
-      {demo.map((result) => (
-        <Text style={styles.row} key={result.id}>
-          {result.artist} — {result.title}
-        </Text>
-      ))}
-    </View>
-  );
-}
 
 export default function App() {
   // Tables must exist before the first query.
@@ -38,7 +24,7 @@ export default function App() {
           </Pressable>
         ))}
       </View>
-      {tab === 'console' ? <Console /> : <LibraryManager />}
+      {tab === 'console' ? <ShowConsole /> : <LibraryManager />}
     </SafeAreaView>
   );
 }
