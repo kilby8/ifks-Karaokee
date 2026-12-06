@@ -48,6 +48,10 @@ const SCHEMA = `
     singer_name TEXT,
     sung_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS singer_song_prefs (
     singer_key TEXT NOT NULL,
     track_id TEXT NOT NULL,
@@ -204,4 +208,34 @@ export function deleteTracks(ids: string[]): string[] {
     }
   });
   return Array.from(new Set(paths));
+}
+
+export function getSetting(key: string): string | null {
+  const row = getDb().getFirstSync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key]);
+  return row?.value ?? null;
+}
+
+export function setSetting(key: string, value: string) {
+  getDb().runSync(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    [key, value]
+  );
+}
+
+/**
+ * After a rescan: removes tracks under `folderUri` whose main file was not seen,
+ * i.e. files deleted or moved outside the app. Returns how many were removed.
+ */
+export function pruneMissingTracks(folderUri: string, seenSourcePaths: Set<string>): number {
+  const rows = getDb().getAllSync<{ id: string; source_path: string }>(
+    'SELECT id, source_path FROM tracks WHERE substr(source_path, 1, length(?)) = ?',
+    [folderUri, folderUri]
+  );
+  const missing = rows.filter((r) => !seenSourcePaths.has(r.source_path)).map((r) => r.id);
+  deleteTracks(missing);
+  return missing.length;
+}
+
+export function countTracks(): number {
+  return getDb().getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM tracks', [])?.n ?? 0;
 }
