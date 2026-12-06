@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';
 import { getTrackById } from '../db/database';
+import { CdgDecoder } from '../lyrics/cdgDecoder';
+import { CdgView } from '../lyrics/CdgView';
 import { LrcLine, parseLrc } from '../lyrics/lrcParser';
 import { getSyncedLyricState } from '../lyrics/lyricSyncEngine';
 import { KaraokePlayer } from '../player/KaraokePlayer';
@@ -12,7 +14,7 @@ import { darkKJTheme as theme } from '../ui/theme';
 import { nextUp, removeRequest, requestSong, RotationState, skipTurn, upcoming } from './rotation';
 import { finishTurn, startShow } from './showSession';
 
-type NowPlaying = { singerName: string; title: string; artist: string; lrc: LrcLine[] };
+type NowPlaying = { singerName: string; title: string; artist: string; lrc: LrcLine[]; cdg: CdgDecoder | null };
 
 function trackLabel(trackId: string) {
   const t = getTrackById(trackId);
@@ -72,8 +74,9 @@ export function ShowConsole() {
       setMessage(`Loading ${track.title}…`);
       const files = await resolveSongFiles(track);
       await player.load(files.audioUri, up.request.settings);
-      const lrc = files.lrcUri ? parseLrc(await new File(files.lrcUri).text()) : [];
-      setNow({ singerName: up.singer.name, title: track.title, artist: track.artist, lrc });
+      const cdg = files.cdgUri ? new CdgDecoder(await new File(files.cdgUri).bytes()) : null;
+      const lrc = !cdg && files.lrcUri ? parseLrc(await new File(files.lrcUri).text()) : [];
+      setNow({ singerName: up.singer.name, title: track.title, artist: track.artist, lrc, cdg });
       setMessage(null);
       await player.play();
     } catch (error) {
@@ -81,10 +84,12 @@ export function ShowConsole() {
     }
   };
 
-  const lyric = now && now.lrc.length ? getSyncedLyricState(player.position * 1000, now.lrc, []) : null;
+  const lyric = now && now.lrc.length ? getSyncedLyricState(player.position * 1000, now.lrc) : null;
 
   return (
-    <View style={styles.container}>
+    // A ScrollView, because CDG graphics make the now-playing card tall and the
+    // KJ still needs to reach "Add a request" during a song.
+    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       {now ? (
         <View style={styles.card}>
           <Text style={styles.label}>Now singing</Text>
@@ -95,6 +100,11 @@ export function ShowConsole() {
           <Text style={styles.muted}>
             {formatTime(player.position)} / {formatTime(player.duration)}
           </Text>
+          {now.cdg && (
+            <View style={styles.lyrics}>
+              <CdgView decoder={now.cdg} getPositionMs={() => player.position * 1000} />
+            </View>
+          )}
           {lyric && (
             <View style={styles.lyrics}>
               <Text style={styles.lyricActive}>{lyric.activeLine?.text ?? ''}</Text>
@@ -170,19 +180,14 @@ export function ShowConsole() {
         placeholderTextColor={theme.colors.textSecondary}
         autoCorrect={false}
       />
-      <FlatList
-        data={results}
-        keyExtractor={(r) => r.id}
-        keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => (
-          <Pressable style={styles.resultRow} onPress={() => addRequest(item.id)}>
-            <Text style={styles.text} numberOfLines={1}>
-              {item.artist} — {item.title}
-            </Text>
-          </Pressable>
-        )}
-      />
-    </View>
+      {results.map((item) => (
+        <Pressable key={item.id} style={styles.resultRow} onPress={() => addRequest(item.id)}>
+          <Text style={styles.text} numberOfLines={1}>
+            {item.artist} — {item.title}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 }
 
