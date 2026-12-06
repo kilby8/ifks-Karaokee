@@ -40,3 +40,10 @@ See `docs/ARCHITECTURE.md` for the full architecture and integration notes.
 - `src/show/ShowConsole.tsx`: KJ console — add requests (singer + song search), Up next, Start next singer in their saved key, live Key/Tempo, Pause/Restart/Finish; finishing records the play and remembers the key.
 - `src/ai/geminiNanoAnalyzer.ts`: Gemini Nano 10-second quality/vocal analysis template.
 - `src/ui/theme.ts`: dark mode KJ theme tokens.
+
+## Updates
+
+Every merge to `main` runs `.github/workflows/android-release.yml`, which builds a signed arm64 APK and publishes it as a
+GitHub release tagged `build-<n>`. The app checks the latest release on launch (`src/update/`) and shows
+"Update available" with a Download button. The workflow needs the `ANDROID_KEYSTORE_B64` repository secret; every
+build must use the same key or Android refuses to install it over the old app.
