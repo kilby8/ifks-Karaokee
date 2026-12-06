@@ -7,6 +7,8 @@ import { CdgDecoder } from '../lyrics/cdgDecoder';
 import { CdgView } from '../lyrics/CdgView';
 import { LrcLine, parseLrc } from '../lyrics/lrcParser';
 import { getSyncedLyricState } from '../lyrics/lyricSyncEngine';
+import { FillerPanel, fillerAutoEnabled } from '../player/FillerPanel';
+import { FillerPlayer } from '../player/FillerPlayer';
 import { KaraokePlayer } from '../player/KaraokePlayer';
 import { formatKey, formatTempo, formatTime, TEMPO_STEP } from '../player/keyTempo';
 import { resolveSongFiles } from '../player/songSource';
@@ -41,6 +43,7 @@ export function ShowConsole() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
   const player = useMemo(() => new KaraokePlayer(), []);
+  const filler = useMemo(() => new FillerPlayer(), []);
 
   // Save after every change, so closing the app mid-show loses nothing.
   useEffect(() => saveShow(rotation), [rotation]);
@@ -54,6 +57,7 @@ export function ShowConsole() {
     return () => clearInterval(id);
   }, [player]);
   useEffect(() => () => player.unload(), [player]);
+  useEffect(() => () => void filler.fadeOut(), [filler]);
 
   const nowRef = useRef(now);
   nowRef.current = now;
@@ -62,6 +66,7 @@ export function ShowConsole() {
     setRotation(state);
     player.unload();
     setNow(null);
+    if (fillerAutoEnabled()) filler.play();
     if (autoAdvanceRef.current && nextUp(state)) setCountdown(AUTO_ADVANCE_SECONDS);
   };
   const autoAdvanceRef = useRef(autoAdvance);
@@ -101,6 +106,7 @@ export function ShowConsole() {
     }
     try {
       setMessage(`Loading ${track.title}…`);
+      const fading = filler.fadeOut();
       const files = await resolveSongFiles(track);
       await player.load(files.audioUri, up.request.settings);
       const cdg = files.cdgUri ? new CdgDecoder(await platformFiles.readBytes(files.cdgUri)) : null;
@@ -115,6 +121,7 @@ export function ShowConsole() {
         cdg,
       });
       setMessage(null);
+      await fading;
       await player.play();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -238,6 +245,7 @@ export function ShowConsole() {
       )}
 
       <View style={{ marginTop: theme.spacing.md }}>
+        <FillerPanel player={filler} />
         <PhoneRequestsPanel
           onAccept={(name, trackId) => {
             setRotation((s) => requestSong(s, name, trackId));
