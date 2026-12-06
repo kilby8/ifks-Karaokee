@@ -33,6 +33,11 @@ export function buildTrackRows(
       cdg_path: entry.cdgPath,
       lrc_path: entry.lrcPath,
       disc_id: parsed.discId,
+      file_names: [entry.primary.path, entry.cdgPath, entry.lrcPath, entry.videoPath, entry.zipPath, entry.audioPath]
+        .filter((path): path is string => Boolean(path))
+        .map((path) => path.split(/[\\/]/).pop()!.toLowerCase())
+        .filter((name, i, all) => all.indexOf(name) === i)
+        .join(' | '),
       search_text: buildSearchText(parsed.artist, parsed.title),
       is_top_hit: (classification.topHitScore || 0) >= TOP_HIT_THRESHOLD ? 1 : 0,
       play_count: 0,

@@ -10,6 +10,8 @@ export type TrackRow = {
   cdg_path: string | null;
   lrc_path: string | null;
   disc_id: string | null;
+  /** Original file names (lowercase), so library cleanup can find tags like "instrumental". */
+  file_names: string;
   search_text: string;
   is_top_hit: number;
   play_count: number;
@@ -29,6 +31,7 @@ const SCHEMA = `
     cdg_path TEXT,
     lrc_path TEXT,
     disc_id TEXT,
+    file_names TEXT NOT NULL DEFAULT '',
     search_text TEXT NOT NULL,
     is_top_hit INTEGER NOT NULL DEFAULT 0,
     play_count INTEGER NOT NULL DEFAULT 0,
@@ -74,8 +77,8 @@ export function initDatabase() {
   getDb();
 }
 
-const UPSERT_SQL = `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, search_text, is_top_hit, play_count, last_sung_at, metadata_json)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+const UPSERT_SQL = `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, file_names, search_text, is_top_hit, play_count, last_sung_at, metadata_json)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(source_path) DO UPDATE SET
     artist=excluded.artist,
     title=excluded.title,
@@ -83,6 +86,7 @@ const UPSERT_SQL = `INSERT INTO tracks (id, artist, title, extension, source_pat
     cdg_path=excluded.cdg_path,
     lrc_path=excluded.lrc_path,
     disc_id=excluded.disc_id,
+    file_names=excluded.file_names,
     search_text=excluded.search_text,
     is_top_hit=excluded.is_top_hit,
     metadata_json=COALESCE(excluded.metadata_json, tracks.metadata_json)`;
@@ -97,6 +101,7 @@ function trackParams(track: TrackRow) {
     track.cdg_path,
     track.lrc_path,
     track.disc_id,
+    track.file_names,
     track.search_text,
     track.is_top_hit,
     track.play_count,
@@ -159,4 +164,44 @@ export function saveKeyPreference(singerKey: string, trackId: string, keyShift: 
      ON CONFLICT(singer_key, track_id) DO UPDATE SET key_shift = excluded.key_shift, tempo = excluded.tempo, updated_at = excluded.updated_at`,
     [singerKey, trackId, keyShift, tempo, Date.now()]
   );
+}
+
+export type LibraryTrack = Pick<TrackRow, 'id' | 'artist' | 'title' | 'extension' | 'source_path' | 'cdg_path' | 'lrc_path'>;
+
+/** Every track whose file names, artist or title contain all the words of `filter`. */
+export function findLibraryTracks(filter: { where: string; params: string[] }): LibraryTrack[] {
+  return getDb().getAllSync<LibraryTrack>(
+    `SELECT id, artist, title, extension, source_path, cdg_path, lrc_path
+     FROM tracks
+     WHERE ${filter.where}
+     ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE`,
+    filter.params
+  );
+}
+
+/**
+ * Removes tracks (and their play history) from the library. Returns every file
+ * path that belonged to them, so the caller can also delete the files.
+ */
+export function deleteTracks(ids: string[]): string[] {
+  if (!ids.length) return [];
+  const db = getDb();
+  const paths: string[] = [];
+  db.withTransactionSync(() => {
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      const marks = chunk.map(() => '?').join(', ');
+      const rows = db.getAllSync<{ source_path: string; cdg_path: string | null; lrc_path: string | null }>(
+        `SELECT source_path, cdg_path, lrc_path FROM tracks WHERE id IN (${marks})`,
+        chunk
+      );
+      for (const row of rows) {
+        for (const path of [row.source_path, row.cdg_path, row.lrc_path]) if (path) paths.push(path);
+      }
+      db.runSync(`DELETE FROM performances WHERE track_id IN (${marks})`, chunk);
+      db.runSync(`DELETE FROM singer_song_prefs WHERE track_id IN (${marks})`, chunk);
+      db.runSync(`DELETE FROM tracks WHERE id IN (${marks})`, chunk);
+    }
+  });
+  return Array.from(new Set(paths));
 }
