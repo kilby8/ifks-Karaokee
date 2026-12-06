@@ -3,6 +3,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View }
 import { deleteTracks, findLibraryTracks, LibraryTrack } from '../db/database';
 import { darkKJTheme as theme } from '../ui/theme';
 import { deleteFilesFromDevice } from './deleteFiles';
+import { ScanPanel } from './ScanPanel';
 import { buildLibraryFilter } from './librarySearch';
 import { allSelected, toggleSelectAll, toggleSelected, visibleSelection } from './selection';
 
@@ -75,6 +76,7 @@ export function LibraryManager() {
 
   return (
     <View style={styles.container}>
+      <ScanPanel onScanned={() => setRefresh((n) => n + 1)} />
       <TextInput
         style={styles.search}
         value={term}
