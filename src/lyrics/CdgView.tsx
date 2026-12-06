@@ -3,6 +3,15 @@ import { LayoutChangeEvent, View } from 'react-native';
 import { AlphaType, Canvas, ColorType, Image, Skia, SkImage } from '@shopify/react-native-skia';
 import { CDG_HEIGHT, CDG_WIDTH, CdgDecoder } from './cdgDecoder';
 
+// The border (6 px each side, 12 px top and bottom) is usually blank, so only
+// the 288x192 picture area is shown, scaled up to the view's width.
+const VISIBLE_W = 288;
+const VISIBLE_H = 192;
+const BORDER_X = 6;
+const BORDER_Y = 12;
+// Mitchell cubic filtering smooths the low-resolution CDG pixels when scaled up.
+const SMOOTH = { B: 1 / 3, C: 1 / 3 };
+
 type Props = {
   /** The decoded .cdg file. */
   decoder: CdgDecoder;
@@ -41,7 +50,8 @@ export function CdgView({ decoder, getPositionMs }: Props) {
     return () => clearInterval(id);
   }, [decoder, rgba]);
 
-  const height = (width * CDG_HEIGHT) / CDG_WIDTH;
+  const height = (width * VISIBLE_H) / VISIBLE_W;
+  const scale = width / VISIBLE_W;
   return (
     <View
       style={{ width: '100%', height, backgroundColor: '#000', borderRadius: 8, overflow: 'hidden' }}
@@ -49,7 +59,15 @@ export function CdgView({ decoder, getPositionMs }: Props) {
     >
       {width > 0 && image && (
         <Canvas style={{ width, height }}>
-          <Image image={image} x={0} y={0} width={width} height={height} fit="fill" />
+          <Image
+            image={image}
+            x={-BORDER_X * scale}
+            y={-BORDER_Y * scale}
+            width={CDG_WIDTH * scale}
+            height={CDG_HEIGHT * scale}
+            fit="fill"
+            sampling={SMOOTH}
+          />
         </Canvas>
       )}
     </View>
