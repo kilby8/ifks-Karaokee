@@ -31,5 +31,8 @@ See `docs/ARCHITECTURE.md` for the full architecture and integration notes.
 - `src/search/normalize.ts`: one normalization for indexing and queries (apostrophes, `AC/DC`, accents).
 - `src/search/ranking.ts`: word-by-word fuzzy ranking (any word order, typos) + Top Hit and recently-sung boosts.
 - `src/search/smartSearch.ts`: SQL candidate fetch + ranking.
+- `src/show/rotation.ts`: fair singer rotation (new singers join at the end of the round, empty queues are skipped, reorder/skip/remove) with per-singer key and tempo memory. Platform-free, shared by the Android and future desktop apps.
+- `src/show/showSession.ts`: connects the rotation to the database (loads remembered keys, records plays).
+- `src/library/`: library cleanup. Search the original file names (finds tags like "Instrumental" or "[MP3+G]"), Select all, and delete selected songs from the library, optionally deleting the files from the device too.
 - `src/ai/geminiNanoAnalyzer.ts`: Gemini Nano 10-second quality/vocal analysis template.
 - `src/ui/theme.ts`: dark mode KJ theme tokens.
