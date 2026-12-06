@@ -47,3 +47,12 @@ Every merge to `main` runs `.github/workflows/android-release.yml`, which builds
 GitHub release tagged `build-<n>`. The app checks the latest release on launch (`src/update/`) and shows
 "Update available" with a Download button. The workflow needs the `ANDROID_KEYSTORE_B64` repository secret; every
 build must use the same key or Android refuses to install it over the old app.
+
+## Windows app
+
+`desktop/` is the Windows app: an Electron window that runs the same app from its web build.
+
+- `npm run desktop` builds the web version into `desktop/app` and opens it (run `npm install` in `desktop/` once).
+- File access goes through `src/platform/files.web.ts` → `desktop/preload.js` → Node in `desktop/main.js`; Android uses `src/platform/files.ts`.
+- SQLite runs in the page (wa-sqlite in a worker), served from the `app://` scheme with cross-origin isolation.
+- Every release also builds `IKFS-Karaoke-Setup-<version>.exe`; the installed app updates itself from the latest release (electron-updater).

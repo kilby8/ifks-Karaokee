@@ -19,3 +19,5 @@ jobs:
       - run: npm test -- --ci
       - name: Bundle Android app
         run: npx expo export --platform android --output-dir dist
+      - name: Bundle Windows (web) app
+        run: node scripts/export-web.js dist-web

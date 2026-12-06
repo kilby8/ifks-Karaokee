@@ -1,0 +1,37 @@
+{
+  "name": "ikfs-karaoke-desktop",
+  "productName": "IKFS Karaoke",
+  "version": "1.0.0",
+  "description": "IKFS Karaoke for Windows: the same app as on Android, in a desktop window.",
+  "main": "main.js",
+  "private": true,
+  "author": "IronOrr",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.ironorr.ikfs",
+    "productName": "IKFS Karaoke",
+    "artifactName": "IKFS-Karaoke-Setup-${version}.${ext}",
+    "files": ["main.js", "preload.js", "app/**/*"],
+    "directories": { "output": "dist" },
+    "win": { "target": "nsis" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/kilby8/ifks-Karaokee/releases/latest/download"
+    }
+  }
+}

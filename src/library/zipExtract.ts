@@ -1,4 +1,4 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { files as platformFiles } from '../platform/files';
 import { readZipSong } from './zipSong';
 
 export type ExtractedSong = { audioUri: string | null; cdgUri: string | null; lrcUri: string | null; videoUri: string | null };
@@ -18,31 +18,25 @@ function cacheKey(zipUri: string) {
  * their URIs. The system may clear the cache; it is re-extracted when needed.
  */
 export async function extractZipForPlayback(zipUri: string): Promise<ExtractedSong> {
-  const dir = new Directory(Paths.cache, 'ikfs-zips', cacheKey(zipUri));
-  const marker = new File(dir, 'parts.json');
-  if (marker.exists) {
-    return JSON.parse(await marker.text()) as ExtractedSong;
+  const dir = await platformFiles.cacheFolder('ikfs-zips', cacheKey(zipUri));
+  const marker = platformFiles.child(dir, 'parts.json');
+  if (await platformFiles.exists(marker)) {
+    return JSON.parse(await platformFiles.readText(marker)) as ExtractedSong;
   }
 
-  const bytes = await new File(zipUri).bytes();
-  const { parts, files } = readZipSong(bytes);
-  dir.create({ intermediates: true, idempotent: true });
-
-  const write = (entry: string | null) => {
+  const { parts, files } = readZipSong(await platformFiles.readBytes(zipUri));
+  const write = async (entry: string | null) => {
     if (!entry) return null;
-    const target = new File(dir, entry.split('/').pop()!);
-    if (target.exists) target.delete();
-    target.create();
-    target.write(files[entry]);
-    return target.uri;
+    const target = platformFiles.child(dir, entry.split('/').pop()!);
+    await platformFiles.writeBytes(target, files[entry]);
+    return target;
   };
   const result: ExtractedSong = {
-    audioUri: write(parts.audio),
-    cdgUri: write(parts.cdg),
-    lrcUri: write(parts.lrc),
-    videoUri: write(parts.video),
+    audioUri: await write(parts.audio),
+    cdgUri: await write(parts.cdg),
+    lrcUri: await write(parts.lrc),
+    videoUri: await write(parts.video),
   };
-  marker.create();
-  marker.write(JSON.stringify(result));
+  await platformFiles.writeBytes(marker, JSON.stringify(result));
   return result;
 }

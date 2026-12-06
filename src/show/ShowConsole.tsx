@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { File } from 'expo-file-system';
 import { getTrackById } from '../db/database';
+import { files as platformFiles } from '../platform/files';
 import { CdgDecoder } from '../lyrics/cdgDecoder';
 import { CdgView } from '../lyrics/CdgView';
 import { LrcLine, parseLrc } from '../lyrics/lrcParser';
@@ -74,8 +74,8 @@ export function ShowConsole() {
       setMessage(`Loading ${track.title}…`);
       const files = await resolveSongFiles(track);
       await player.load(files.audioUri, up.request.settings);
-      const cdg = files.cdgUri ? new CdgDecoder(await new File(files.cdgUri).bytes()) : null;
-      const lrc = !cdg && files.lrcUri ? parseLrc(await new File(files.lrcUri).text()) : [];
+      const cdg = files.cdgUri ? new CdgDecoder(await platformFiles.readBytes(files.cdgUri)) : null;
+      const lrc = !cdg && files.lrcUri ? parseLrc(await platformFiles.readText(files.lrcUri)) : [];
       setNow({ singerName: up.singer.name, title: track.title, artist: track.artist, lrc, cdg });
       setMessage(null);
       await player.play();

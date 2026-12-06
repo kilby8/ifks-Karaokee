@@ -1,13 +1,14 @@
-name: Android release
+name: Release (Android + Windows)
 
-# Every merge to main builds a signed APK and publishes it as a GitHub release
-# tagged build-<run number>. The app checks the latest release and offers it.
+# Every merge to main builds a signed APK and a Windows installer and publishes
+# them as a GitHub release tagged build-<run number>. Both apps check the latest
+# release and update themselves.
 on:
   push:
     branches: [main]
   # Pull requests that touch the build only check that the APK builds.
   pull_request:
-    paths: ['.github/workflows/android-release.yml', 'package.json', 'package-lock.json', 'app.json']
+    paths: ['.github/workflows/android-release.yml', 'package.json', 'package-lock.json', 'app.json', 'desktop/**']
   workflow_dispatch:
 
 permissions:
@@ -86,3 +87,49 @@ jobs:
             --title "IKFS Karaoke build ${BUILD_NUMBER}" \
             --notes "Built from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)" \
             --target "$GITHUB_SHA"
+
+  windows:
+    needs: apk # the release is created by the Android job
+    runs-on: windows-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}
+      CI: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - name: Build the app for the desktop window
+        run: node scripts/export-web.js desktop/app
+      - name: Install the desktop shell
+        working-directory: desktop
+        run: |
+          npm ci
+          npm version "1.0.${BUILD_NUMBER}" --no-git-tag-version
+      - name: Build the Windows installer
+        working-directory: desktop
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Keep the pull request build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IKFS-Karaoke-Windows-check
+          path: desktop/dist/*.exe
+          retention-days: 3
+
+      - name: Add the installer to the release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "build-${BUILD_NUMBER}" desktop/dist/*.exe desktop/dist/*.exe.blockmap desktop/dist/latest.yml --clobber

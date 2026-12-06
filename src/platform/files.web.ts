@@ -1,0 +1,37 @@
+import { PlatformFiles } from './files.types';
+
+export type { FolderEntry } from './files.types';
+
+/** Bridge that the Windows desktop app's preload script puts on `window`. */
+type DesktopBridge = {
+  pickFolder(initial?: string): Promise<string | null>;
+  listFolder(path: string): Promise<{ name: string; path: string; isFolder: boolean }[]>;
+  exists(path: string): Promise<boolean>;
+  readFile(path: string): Promise<Uint8Array>;
+  writeFile(path: string, data: Uint8Array | string): Promise<void>;
+  deleteFile(path: string): Promise<void>;
+  cacheFolder(parts: string[]): Promise<string>;
+  join(folder: string, name: string): string;
+};
+
+function bridge(): DesktopBridge {
+  const b = (globalThis as { ikfsDesktop?: DesktopBridge }).ikfsDesktop;
+  if (!b) throw new Error('File access needs the IKFS desktop app.');
+  return b;
+}
+
+export const files: PlatformFiles = {
+  pickFolder: (initial) => bridge().pickFolder(initial),
+  async listFolder(path) {
+    return (await bridge().listFolder(path)).map((e) => ({ name: e.name, uri: e.path, isFolder: e.isFolder }));
+  },
+  exists: (path) => bridge().exists(path),
+  readBytes: (path) => bridge().readFile(path),
+  async readText(path) {
+    return new TextDecoder().decode(await bridge().readFile(path));
+  },
+  writeBytes: (path, data) => bridge().writeFile(path, data),
+  deleteFile: (path) => bridge().deleteFile(path),
+  cacheFolder: (...parts) => bridge().cacheFolder(parts),
+  child: (folder, name) => bridge().join(folder, name),
+};

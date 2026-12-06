@@ -81,6 +81,18 @@ export function initDatabase() {
   getDb();
 }
 
+/**
+ * Opens the database before the first screen. On Android this is instant; on
+ * Windows (web build) SQLite runs in a worker that must finish loading before
+ * the synchronous calls the app uses can work.
+ */
+export async function prepareDatabase(): Promise<void> {
+  if (database) return;
+  const db = await SQLite.openDatabaseAsync('ikfs.db');
+  await db.execAsync(SCHEMA);
+  database = db;
+}
+
 const UPSERT_SQL = `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, file_names, search_text, is_top_hit, play_count, last_sung_at, metadata_json)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(source_path) DO UPDATE SET

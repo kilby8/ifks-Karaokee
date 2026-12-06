@@ -2,7 +2,7 @@ import { FileRecord, KARAOKE_EXTENSIONS } from '../metadata/libraryGrouping';
 
 /** Minimal shape of a folder entry, so the walk can be tested without a device. */
 export type EntryLike = { name: string; uri: string };
-export type FolderLike = EntryLike & { list(): EntryLike[] };
+export type FolderLike = EntryLike & { list(): EntryLike[] | Promise<EntryLike[]> };
 
 export type WalkProgress = { foldersScanned: number; filesFound: number; currentFolder: string };
 
@@ -31,7 +31,7 @@ export async function collectKaraokeFiles(
     const folder = stack.pop()!;
     let entries: EntryLike[];
     try {
-      entries = folder.list();
+      entries = await folder.list();
     } catch {
       unreadable.push(folder.uri);
       continue;

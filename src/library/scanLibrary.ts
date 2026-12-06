@@ -1,7 +1,7 @@
-import { Directory } from 'expo-file-system';
 import { countTracks, getSetting, pruneMissingTracks, setSetting } from '../db/database';
 import { groupKaraokeFiles } from '../metadata/libraryGrouping';
 import { indexLocalLibrary, LocalModelClassifier } from '../metadata/metadataEngine';
+import { files as platformFiles } from '../platform/files';
 import { collectKaraokeFiles, EntryLike, FolderLike, WalkProgress } from './folderWalk';
 
 const FOLDER_SETTING = 'library.folderUri';
@@ -15,7 +15,19 @@ export type ScanResult = {
   unreadableFolders: number;
 };
 
-const isFolder = (entry: EntryLike): entry is FolderLike => entry instanceof Directory;
+type Entry = EntryLike & { isFolder: boolean };
+const isFolder = (entry: EntryLike): entry is FolderLike => (entry as Entry).isFolder;
+
+/** A folder the walk can list, on any platform. */
+function folderAt(uri: string, name: string): FolderLike & Entry {
+  return {
+    uri,
+    name,
+    isFolder: true,
+    list: async () =>
+      (await platformFiles.listFolder(uri)).map((e) => (e.isFolder ? folderAt(e.uri, e.name) : { ...e })),
+  };
+}
 
 export function getLibraryFolder(): string | null {
   return getSetting(FOLDER_SETTING);
@@ -23,13 +35,9 @@ export function getLibraryFolder(): string | null {
 
 /** Lets the KJ pick their karaoke folder (Android asks for access once). Returns null if cancelled. */
 export async function chooseLibraryFolder(): Promise<string | null> {
-  try {
-    const dir = await Directory.pickDirectoryAsync(getLibraryFolder() ?? undefined);
-    setSetting(FOLDER_SETTING, dir.uri);
-    return dir.uri;
-  } catch {
-    return null; // picker cancelled
-  }
+  const uri = await platformFiles.pickFolder(getLibraryFolder() ?? undefined);
+  if (uri) setSetting(FOLDER_SETTING, uri);
+  return uri;
 }
 
 /** Scans the saved folder: indexes every song and drops songs whose files are gone. */
@@ -39,8 +47,10 @@ export async function scanLibrary(
 ): Promise<ScanResult> {
   const folderUri = getLibraryFolder();
   if (!folderUri) throw new Error('Choose your karaoke folder first.');
-  const root = new Directory(folderUri);
-  if (!root.exists) throw new Error('The karaoke folder is missing or the app lost access. Choose it again.');
+  if (!(await platformFiles.exists(folderUri))) {
+    throw new Error('The karaoke folder is missing or the app lost access. Choose it again.');
+  }
+  const root = folderAt(folderUri, folderUri.split(/[\\/]/).filter(Boolean).pop() ?? folderUri);
 
   const { files, unreadable } = await collectKaraokeFiles(root, isFolder, onProgress);
   const songsIndexed = await indexLocalLibrary(files, classifier);
