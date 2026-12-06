@@ -239,3 +239,7 @@ export function pruneMissingTracks(folderUri: string, seenSourcePaths: Set<strin
 export function countTracks(): number {
   return getDb().getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM tracks', [])?.n ?? 0;
 }
+
+export function getTrackById(id: string): TrackRow | null {
+  return getDb().getFirstSync<TrackRow>('SELECT * FROM tracks WHERE id = ?', [id]) ?? null;
+}

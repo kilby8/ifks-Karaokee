@@ -36,5 +36,7 @@ See `docs/ARCHITECTURE.md` for the full architecture and integration notes.
 - `src/library/`: library cleanup. Search the original file names (finds tags like "Instrumental" or "[MP3+G]"), Select all, and delete selected songs from the library, optionally deleting the files from the device too.
 - `src/library/scanLibrary.ts` + `ScanPanel.tsx`: choose your karaoke folder once, then Rescan. Walks every subfolder, indexes songs and removes songs whose files are gone.
 - `src/library/zipSong.ts` + `zipExtract.ts`: read MP3+G zips (picks the matching mp3 + cdg, ignores macOS junk) and extract them to the app cache for playback.
+- `src/player/`: playback with independent key (±6 semitones) and tempo (70–130%), using `react-native-audio-api` with pitch correction (time-stretch for tempo, `detune` for key). Plays MP3+G pairs, mp3+lrc and MP3+G zips; video comes later.
+- `src/show/ShowConsole.tsx`: KJ console — add requests (singer + song search), Up next, Start next singer in their saved key, live Key/Tempo, Pause/Restart/Finish; finishing records the play and remembers the key.
 - `src/ai/geminiNanoAnalyzer.ts`: Gemini Nano 10-second quality/vocal analysis template.
 - `src/ui/theme.ts`: dark mode KJ theme tokens.
