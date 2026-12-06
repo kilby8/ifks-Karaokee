@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0F17">
+<title>Request a song · IKFS Karaoke</title>
+<style>
+  :root { --bg:#0B0F17; --card:#141B26; --line:#1D2533; --text:#F2F5FA; --muted:#9AA6B8; --accent:#33C2EE; --go:#006C8F; --warn:#F5B942; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:22px; margin:0 0 2px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  label { display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:14px 0 6px; }
+  input, textarea { font-family:inherit; width:100%; padding:13px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:17px; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); border-color:transparent; }
+  button { width:100%; padding:14px; border:0; border-radius:12px; background:var(--go); color:#fff; font-size:17px; font-weight:700; margin-top:16px; }
+  button:disabled { opacity:.5; }
+  .code { text-transform:uppercase; letter-spacing:.3em; font-weight:800; text-align:center; font-size:26px; }
+  .results { margin-top:8px; }
+  .song { display:block; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:8px 0 0; color:var(--text); font-weight:400; font-size:16px; }
+  .song b { display:block; }
+  .song span { color:var(--muted); font-size:14px; }
+  .song.picked { border-color:var(--accent); outline:1px solid var(--accent); }
+  .msg { margin-top:14px; color:var(--warn); }
+  .ok { text-align:center; padding:28px 8px; }
+  .ok .big { font-size:48px; }
+  .hidden { display:none; }
+  .link { background:none; color:var(--accent); font-weight:600; padding:8px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="join">
+    <h1>🎤 Request a song</h1>
+    <p class="sub">Type the code on the karaoke screen.</p>
+    <input id="code" class="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
+    <button id="joinBtn">Join</button>
+    <div id="joinMsg" class="msg"></div>
+  </section>
+
+  <section id="pick" class="hidden">
+    <h1 id="showName">Karaoke night</h1>
+    <p class="sub" id="kjName"></p>
+    <label for="singer">Your name</label>
+    <input id="singer" maxlength="40" autocomplete="nickname" placeholder="What the KJ should call you">
+    <label for="q">Find a song</label>
+    <input id="q" type="search" autocomplete="off" placeholder="Artist or title">
+    <div id="results" class="results"></div>
+    <label for="note">Note for the KJ (optional)</label>
+    <textarea id="note" rows="2" maxlength="200" placeholder="Key down 2, duet with Sam…"></textarea>
+    <button id="sendBtn" disabled>Send request</button>
+    <div id="pickMsg" class="msg"></div>
+  </section>
+
+  <section id="done" class="hidden ok">
+    <div class="big">✅</div>
+    <h1>Request sent!</h1>
+    <p class="sub" id="doneText"></p>
+    <button id="againBtn" class="link">Request another song</button>
+  </section>
+</main>
+<script>
+(function () {
+  var URL_BASE = 'https://qucyyzzxnfidvtrivdzo.supabase.co/rest/v1/rpc/';
+  var KEY = 'sb_publishable_wSw1jQz1DaD22cR05r1jlA_L1pR4Otv';
+  var $ = function (id) { return document.getElementById(id); };
+  var code = '', picked = null, searchTimer = null, searchSeq = 0;
+
+  function rpc(name, args) {
+    return fetch(URL_BASE + name, {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args)
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (body) {
+        if (!res.ok) throw new Error((body && body.message) || 'Something went wrong. Try again.');
+        return body;
+      });
+    });
+  }
+  function show(id) {
+    ['join', 'pick', 'done'].forEach(function (s) { $(s).classList.toggle('hidden', s !== id); });
+  }
+  function text(el, value) { el.textContent = value || ''; }
+
+  function join(value) {
+    code = (value || '').trim().toUpperCase();
+    if (code.length < 4) { text($('joinMsg'), 'The code is 5 letters or numbers.'); return; }
+    $('joinBtn').disabled = true;
+    text($('joinMsg'), '');
+    rpc('show_by_code', { p_code: code }).then(function (rows) {
+      if (!rows || !rows.length) throw new Error('No open show with that code. Check the screen and try again.');
+      text($('showName'), rows[0].show_name);
+      text($('kjName'), 'with ' + rows[0].kj_name);
+      try { localStorage.setItem('ikfs-code', code); } catch (e) {}
+      history.replaceState(null, '', '?code=' + encodeURIComponent(code));
+      show('pick');
+      ($('singer').value ? $('q') : $('singer')).focus();
+    }).catch(function (e) { text($('joinMsg'), e.message); })
+      .then(function () { $('joinBtn').disabled = false; });
+  }
+
+  function updateSend() { $('sendBtn').disabled = !(picked && $('singer').value.trim()); }
+
+  function search() {
+    var q = $('q').value.trim();
+    var seq = ++searchSeq;
+    picked = null; updateSend();
+    if (q.length < 2) { $('results').innerHTML = ''; return; }
+    rpc('search_show_songs', { p_code: code, p_query: q, p_limit: 40 }).then(function (rows) {
+      if (seq !== searchSeq) return;
+      var box = $('results');
+      box.innerHTML = '';
+      if (!rows.length) { box.innerHTML = '<p class="sub">No songs found. Try fewer words.</p>'; return; }
+      rows.forEach(function (r) {
+        var b = document.createElement('button');
+        b.className = 'song';
+        var t = document.createElement('b'); t.textContent = r.title;
+        var a = document.createElement('span'); a.textContent = r.artist;
+        b.appendChild(t); b.appendChild(a);
+        b.onclick = function () {
+          picked = r;
+          Array.prototype.forEach.call(box.children, function (c) { c.classList.remove('picked'); });
+          b.classList.add('picked');
+          updateSend();
+        };
+        box.appendChild(b);
+      });
+    }).catch(function (e) { if (seq === searchSeq) text($('pickMsg'), e.message); });
+  }
+
+  $('joinBtn').onclick = function () { join($('code').value); };
+  $('code').onkeydown = function (e) { if (e.key === 'Enter') join($('code').value); };
+  $('singer').oninput = function () {
+    updateSend();
+    try { localStorage.setItem('ikfs-singer', $('singer').value); } catch (e) {}
+  };
+  $('q').oninput = function () { clearTimeout(searchTimer); searchTimer = setTimeout(search, 250); };
+  $('sendBtn').onclick = function () {
+    if (!picked) return;
+    $('sendBtn').disabled = true;
+    text($('pickMsg'), '');
+    rpc('submit_request', {
+      p_code: code, p_track_id: picked.track_id,
+      p_singer_name: $('singer').value.trim(), p_note: $('note').value.trim() || null
+    }).then(function () {
+      text($('doneText'), picked.title + ' by ' + picked.artist + '. The KJ will add you to the rotation.');
+      show('done');
+    }).catch(function (e) { text($('pickMsg'), e.message); updateSend(); });
+  };
+  $('againBtn').onclick = function () {
+    picked = null; $('q').value = ''; $('note').value = ''; $('results').innerHTML = '';
+    updateSend(); show('pick'); $('q').focus();
+  };
+
+  try { $('singer').value = localStorage.getItem('ikfs-singer') || ''; } catch (e) {}
+  var fromUrl = new URLSearchParams(location.search).get('code');
+  var saved = null;
+  try { saved = localStorage.getItem('ikfs-code'); } catch (e) {}
+  if (fromUrl) { $('code').value = fromUrl.toUpperCase(); join(fromUrl); }
+  else if (saved) { $('code').value = saved; }
+})();
+</script>
+</body>
+</html>

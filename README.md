@@ -56,3 +56,15 @@ build must use the same key or Android refuses to install it over the old app.
 - File access goes through `src/platform/files.web.ts` → `desktop/preload.js` → Node in `desktop/main.js`; Android uses `src/platform/files.ts`.
 - SQLite runs in the page (wa-sqlite in a worker), served from the `app://` scheme with cross-origin isolation.
 - Every release also builds `IKFS-Karaoke-Setup-<version>.exe`; the installed app updates itself from the latest release (electron-updater).
+
+## Phone requests
+
+Singers send requests from their phones while the KJ runs the show.
+
+1. In the Console, open **Phone requests** and sign in with your KJ account (or create one).
+2. Tap **Upload song list**. Only artist and title go online. Files and folder paths stay on the device.
+3. Tap **Start taking requests**. The app shows a link and a 5-letter code.
+4. Singers open the link (or https://kilby8.github.io/ifks-Karaokee/ and type the code), search, and send a request.
+5. Requests show up in the panel live. **Add** puts the singer in the rotation, and **✕** declines.
+
+The singer page is `docs/index.html`, served by GitHub Pages. The online database design is in `supabase/`.
