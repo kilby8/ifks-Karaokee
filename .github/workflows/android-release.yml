@@ -5,6 +5,9 @@ name: Android release
 on:
   push:
     branches: [main]
+  # Pull requests that touch the build only check that the APK builds.
+  pull_request:
+    paths: ['.github/workflows/android-release.yml', 'package.json', 'package-lock.json', 'app.json']
   workflow_dispatch:
 
 permissions:
@@ -48,6 +51,10 @@ jobs:
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "No signing key on pull requests; this build is only a check."
+            exit 0
+          fi
           if [ -z "$ANDROID_KEYSTORE_B64" ]; then
             echo "::error::Add the ANDROID_KEYSTORE_B64 repository secret so every build is signed with the same key."
             exit 1
@@ -60,7 +67,16 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
+      - name: Keep the pull request build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IKFS-Karaoke-check
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
       - name: Publish release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
