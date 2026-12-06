@@ -93,3 +93,59 @@ describe('singer rotation', () => {
     expect(() => addSinger(s, '  ')).toThrow();
   });
 });
+
+import { nudgeSinger, restoreRotation, rotationOrder, serializeRotation, toggleHold } from '../show/rotation';
+
+describe('rotation controls', () => {
+  const order = (s: ReturnType<typeof createRotation>) => rotationOrder(s).map((x) => x.name);
+
+  it('skips a singer on hold but keeps their place and song', () => {
+    let s = show();
+    const ann = findSinger(s, 'Ann')!;
+    s = toggleHold(s, ann.id);
+    expect(names(s)).toEqual(['Bob', 'Cat']);
+    s = completeTurn(s).state; // Bob sang
+    s = toggleHold(s, ann.id);
+    expect(names(s)).toEqual(['Cat', 'Ann']);
+    expect(findSinger(s, 'Ann')!.queue).toHaveLength(1);
+  });
+
+  it('moves singers up, down, to the top and to the bottom', () => {
+    let s = completeTurn(show()).state; // Bob is up: Bob, Cat, Ann
+    expect(order(s)).toEqual(['Bob', 'Cat', 'Ann']);
+    s = nudgeSinger(s, findSinger(s, 'Ann')!.id, 'top');
+    expect(order(s)).toEqual(['Ann', 'Bob', 'Cat']);
+    s = nudgeSinger(s, findSinger(s, 'Ann')!.id, 'down');
+    expect(order(s)).toEqual(['Bob', 'Ann', 'Cat']);
+    s = nudgeSinger(s, findSinger(s, 'Bob')!.id, 'bottom');
+    expect(order(s)).toEqual(['Ann', 'Cat', 'Bob']);
+    s = nudgeSinger(s, findSinger(s, 'Bob')!.id, 'up');
+    expect(order(s)).toEqual(['Ann', 'Bob', 'Cat']);
+  });
+
+  it('saves and restores a show', () => {
+    let s = completeTurn(show()).state;
+    s = toggleHold(s, findSinger(s, 'Cat')!.id);
+    const restored = restoreRotation(serializeRotation(s), { 'ann|t1': { keyShift: -2, tempo: 1 } })!;
+    expect(order(restored)).toEqual(order(s));
+    expect(findSinger(restored, 'Ann')!.sungCount).toBe(1);
+    expect(findSinger(restored, 'Cat')!.onHold).toBe(true);
+    expect(restored.preferences['ann|t1'].keyShift).toBe(-2);
+    expect(restoreRotation('not json', {})).toBeNull();
+    expect(restoreRotation(null, {})).toBeNull();
+  });
+});
+
+describe('finishing the right song', () => {
+  it('credits the singer who actually sang, even after a reorder mid-song', () => {
+    let s = show(); // Ann is up and starts singing
+    const annRequest = nextUp(s)!.request.requestId;
+    s = nudgeSinger(s, findSinger(s, 'Cat')!.id, 'top'); // KJ moves Cat up during Ann's song
+    const { state, performance } = completeTurn(s, undefined, 1, annRequest);
+    expect(performance?.singerName).toBe('Ann');
+    expect(findSinger(state, 'Ann')!.sungCount).toBe(1);
+    expect(findSinger(state, 'Cat')!.queue).toHaveLength(1);
+    // The KJ put Cat at the front, so Cat goes next, then the round continues.
+    expect(names(state)).toEqual(['Cat', 'Bob']);
+  });
+});
