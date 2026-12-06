@@ -25,9 +25,9 @@ See `docs/ARCHITECTURE.md` for the full architecture and integration notes.
 - `src/metadata/libraryGrouping.ts`: pairs `.mp3` + `.cdg` (MP3+G) and `.mp3` + `.lrc` into one song.
 - `src/metadata/metadataEngine.ts`: builds track rows (optional on-device AI categorization) and writes them in batched transactions.
 - `src/lyrics/lrcParser.ts`: `.lrc` parser.
-- `src/lyrics/cdgDecoder.ts`: `.cdg` frame decoder interface.
+- `src/lyrics/cdgDecoder.ts`: CD+G decoder (300 packets/s: palette, presets, tiles, XOR, scrolling) that replays packets up to the song position.
 - `src/lyrics/lyricSyncEngine.ts`: frame-perfect timeline synchronization.
-- `src/lyrics/LyricCanvasRenderer.tsx`: canvas-based rendering template.
+- `src/lyrics/CdgView.tsx`: draws the CDG screen with Skia on its own 20 fps timer.
 - `src/search/normalize.ts`: one normalization for indexing and queries (apostrophes, `AC/DC`, accents).
 - `src/search/ranking.ts`: word-by-word fuzzy ranking (any word order, typos) + Top Hit and recently-sung boosts.
 - `src/search/smartSearch.ts`: SQL candidate fetch + ranking.

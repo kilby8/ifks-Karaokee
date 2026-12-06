@@ -12,13 +12,10 @@ describe('lyrics', () => {
     ]);
   });
 
-  it('finds the active and next line and CDG frame', () => {
-    const frames = [0, 100, 200, 300].map((atMs) => ({ atMs, bitmap: new Uint8ClampedArray(), width: 0, height: 0 }));
-    const state = getSyncedLyricState(2600, lines, frames);
+  it('finds the active and next line', () => {
+    const state = getSyncedLyricState(2600, lines);
     expect(state.activeLine?.text).toBe('Two');
     expect(state.nextLine?.text).toBe('Three');
-    expect(state.activeCdgFrame?.atMs).toBe(300);
-    expect(getSyncedLyricState(150, lines, frames).activeCdgFrame?.atMs).toBe(100);
-    expect(getSyncedLyricState(500, lines, frames).activeLine).toBeNull();
+    expect(getSyncedLyricState(500, lines).activeLine).toBeNull();
   });
 });
