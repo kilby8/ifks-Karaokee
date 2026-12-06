@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { initDatabase } from './src/db/database';
 import { LibraryManager } from './src/library/LibraryManager';
@@ -28,7 +29,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('console');
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaProvider>
+    {/* React Native's own SafeAreaView only pads on iOS; this one also keeps
+        Android content clear of the status bar and navigation bar. */}
+    <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar style="light" />
       <Text style={styles.title}>IKFS Karaoke Console</Text>
       <View style={styles.tabs}>
@@ -40,6 +44,7 @@ export default function App() {
       </View>
       {tab === 'console' ? <Console /> : <LibraryManager />}
     </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
