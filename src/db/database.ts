@@ -255,3 +255,8 @@ export function countTracks(): number {
 export function getTrackById(id: string): TrackRow | null {
   return getDb().getFirstSync<TrackRow>('SELECT * FROM tracks WHERE id = ?', [id]) ?? null;
 }
+
+/** Artist, title and format of every track: what the online catalog needs. */
+export function allTracksForCloud(): { id: string; artist: string; title: string; extension: string }[] {
+  return getDb().getAllSync('SELECT id, artist, title, extension FROM tracks');
+}

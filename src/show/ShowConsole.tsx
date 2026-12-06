@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PhoneRequestsPanel } from '../cloud/PhoneRequestsPanel';
 import { getTrackById } from '../db/database';
 import { files as platformFiles } from '../platform/files';
 import { CdgDecoder } from '../lyrics/cdgDecoder';
@@ -164,7 +165,16 @@ export function ShowConsole() {
         </Pressable>
       )}
 
-      <Text style={[styles.label, { marginTop: theme.spacing.md }]}>Add a request</Text>
+      <View style={{ marginTop: theme.spacing.md }}>
+        <PhoneRequestsPanel
+          onAccept={(name, trackId) => {
+            setRotation((s) => requestSong(s, name, trackId));
+            setMessage(`Added ${name}'s phone request.`);
+          }}
+        />
+      </View>
+
+      <Text style={styles.label}>Add a request</Text>
       <TextInput
         style={styles.input}
         value={singerName}
