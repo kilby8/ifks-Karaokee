@@ -7,6 +7,7 @@
  * - A new singer joins at the end of the current round (just before whoever is
  *   up next round), never ahead of people already waiting.
  * - A singer with nothing queued is skipped but keeps their place.
+ * - A singer on hold (stepped out) is skipped but keeps their place and songs.
  */
 
 export type KeySettings = {
@@ -28,6 +29,8 @@ export type Singer = {
   queue: SongRequest[];
   /** Number of songs performed tonight. */
   sungCount: number;
+  /** Stepped out for a bit: skipped, but keeps their place and songs. */
+  onHold?: boolean;
 };
 
 export type Performance = {
@@ -165,6 +168,7 @@ export function upcoming(state: RotationState, count = 5): { singer: Singer; req
   for (let round = 0; round < maxQueue && result.length < count; round += 1) {
     for (let i = 0; i < n && result.length < count; i += 1) {
       const singer = state.singers[(state.nextIndex + i) % n];
+      if (singer.onHold) continue;
       const request = singer.queue[round];
       if (request) result.push({ singer, request });
     }
@@ -183,19 +187,32 @@ export function nextUp(state: RotationState) {
 export function completeTurn(
   state: RotationState,
   usedSettings?: Partial<KeySettings>,
-  at = Date.now()
+  at = Date.now(),
+  /**
+   * The request that was actually sung. Pass it when the KJ may have reordered
+   * the rotation during the song, so the right singer gets the credit.
+   */
+  requestId?: string
 ): { state: RotationState; performance: Performance | null } {
-  const up = nextUp(state);
+  let up = nextUp(state);
+  if (requestId) {
+    const owner = state.singers.find((s) => s.queue.some((r) => r.requestId === requestId));
+    const request = owner?.queue.find((r) => r.requestId === requestId);
+    up = owner && request ? { singer: owner, request } : up;
+  }
   if (!up) return { state, performance: null };
-  const settings = { ...up.request.settings, ...usedSettings };
-  const index = state.singers.findIndex((s) => s.id === up.singer.id);
+  const sung = up;
+  const settings = { ...sung.request.settings, ...usedSettings };
+  const index = state.singers.findIndex((s) => s.id === sung.singer.id);
   const singers = state.singers.map((s) =>
-    s.id === up.singer.id ? { ...s, queue: s.queue.slice(1), sungCount: s.sungCount + 1 } : s
+    s.id === sung.singer.id
+      ? { ...s, queue: s.queue.filter((r) => r.requestId !== sung.request.requestId), sungCount: s.sungCount + 1 }
+      : s
   );
   const performance: Performance = {
-    singerId: up.singer.id,
-    singerName: up.singer.name,
-    trackId: up.request.trackId,
+    singerId: sung.singer.id,
+    singerName: sung.singer.name,
+    trackId: sung.request.trackId,
     settings,
     at,
   };
@@ -204,9 +221,11 @@ export function completeTurn(
     state: {
       ...state,
       singers,
-      nextIndex: (index + 1) % singers.length,
+      // Normally the rotation moves past the singer. If the KJ moved someone
+      // else to the front during the song, that person stays up next.
+      nextIndex: nextUp(state)?.singer.id === sung.singer.id ? (index + 1) % singers.length : state.nextIndex,
       history: [...state.history, performance],
-      preferences: { ...state.preferences, [preferenceKey(up.singer.name, up.request.trackId)]: settings },
+      preferences: { ...state.preferences, [preferenceKey(sung.singer.name, sung.request.trackId)]: settings },
     },
   };
 }
@@ -217,4 +236,52 @@ export function skipTurn(state: RotationState): RotationState {
   if (!up) return state;
   const index = state.singers.findIndex((s) => s.id === up.singer.id);
   return { ...state, nextIndex: (index + 1) % state.singers.length };
+}
+
+/** Puts a singer on hold (or back in): held singers are skipped but keep their place. */
+export function toggleHold(state: RotationState, singerId: string): RotationState {
+  return {
+    ...state,
+    singers: state.singers.map((s) => (s.id === singerId ? { ...s, onHold: !s.onHold } : s)),
+  };
+}
+
+/** Moves a singer one place up or down, or to the top or bottom of the rotation. */
+export function nudgeSinger(state: RotationState, singerId: string, where: 'top' | 'up' | 'down' | 'bottom'): RotationState {
+  const order = rotationOrder(state);
+  const pos = order.findIndex((s) => s.id === singerId);
+  if (pos < 0) return state;
+  const target = where === 'top' ? 0 : where === 'bottom' ? order.length - 1 : where === 'up' ? Math.max(0, pos - 1) : Math.min(order.length - 1, pos + 1);
+  if (target === pos) return state;
+  const reordered = [...order];
+  const [singer] = reordered.splice(pos, 1);
+  reordered.splice(target, 0, singer);
+  // The list is shown starting from whoever is up next, so store it that way.
+  return { ...state, singers: reordered, nextIndex: 0 };
+}
+
+/** Every singer in the order they come up, starting with whoever is up next. */
+export function rotationOrder(state: RotationState): Singer[] {
+  const n = state.singers.length;
+  return Array.from({ length: n }, (_, i) => state.singers[(state.nextIndex + i) % n]);
+}
+
+/** Rotation state as JSON, so a show survives the app being closed. */
+export function serializeRotation(state: RotationState): string {
+  const { preferences: _ignored, ...rest } = state;
+  return JSON.stringify({ version: 1, ...rest });
+}
+
+/** Restores a saved show. Remembered keys always come fresh from the database. */
+export function restoreRotation(json: string | null, preferences: Record<string, KeySettings>): RotationState | null {
+  if (!json) return null;
+  try {
+    const data = JSON.parse(json);
+    if (data?.version !== 1 || !Array.isArray(data.singers)) return null;
+    const singers: Singer[] = data.singers.filter((s: Singer) => s && typeof s.id === 'string' && typeof s.name === 'string');
+    const nextIndex = Number.isInteger(data.nextIndex) && data.nextIndex >= 0 && data.nextIndex < singers.length ? data.nextIndex : 0;
+    return { singers, nextIndex, history: Array.isArray(data.history) ? data.history : [], preferences };
+  } catch {
+    return null;
+  }
 }

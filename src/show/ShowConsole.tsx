@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PhoneRequestsPanel } from '../cloud/PhoneRequestsPanel';
-import { getTrackById } from '../db/database';
+import { getSetting, getTrackById, setSetting } from '../db/database';
 import { files as platformFiles } from '../platform/files';
 import { CdgDecoder } from '../lyrics/cdgDecoder';
 import { CdgView } from '../lyrics/CdgView';
@@ -12,10 +12,14 @@ import { formatKey, formatTempo, formatTime, TEMPO_STEP } from '../player/keyTem
 import { resolveSongFiles } from '../player/songSource';
 import { smartSearch } from '../search/smartSearch';
 import { darkKJTheme as theme } from '../ui/theme';
+import { RotationPanel } from './RotationPanel';
 import { nextUp, removeRequest, requestSong, RotationState, skipTurn, upcoming } from './rotation';
-import { finishTurn, startShow } from './showSession';
+import { finishTurn, newSession, saveShow, startShow } from './showSession';
 
-type NowPlaying = { singerName: string; title: string; artist: string; lrc: LrcLine[]; cdg: CdgDecoder | null };
+const AUTO_ADVANCE_KEY = 'show.autoAdvance';
+const AUTO_ADVANCE_SECONDS = 10;
+
+type NowPlaying = { requestId: string; singerId: string; singerName: string; title: string; artist: string; lrc: LrcLine[]; cdg: CdgDecoder | null };
 
 function trackLabel(trackId: string) {
   const t = getTrackById(trackId);
@@ -32,7 +36,14 @@ export function ShowConsole() {
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [, tick] = useState(0);
+  const [view, setView] = useState<'next' | 'rotation'>('next');
+  const [autoAdvance, setAutoAdvance] = useState(() => getSetting(AUTO_ADVANCE_KEY) === '1');
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [confirmNew, setConfirmNew] = useState(false);
   const player = useMemo(() => new KaraokePlayer(), []);
+
+  // Save after every change, so closing the app mid-show loses nothing.
+  useEffect(() => saveShow(rotation), [rotation]);
 
   const results = useMemo(() => (query.trim().length >= 2 ? smartSearch(query, 25) : []), [query]);
   const queue = upcoming(rotation, 8);
@@ -44,12 +55,29 @@ export function ShowConsole() {
   }, [player]);
   useEffect(() => () => player.unload(), [player]);
 
+  const nowRef = useRef(now);
+  nowRef.current = now;
   const finish = () => {
-    const { state } = finishTurn(rotationRef.current, player.settings);
+    const { state } = finishTurn(rotationRef.current, player.settings, nowRef.current?.requestId);
     setRotation(state);
     player.unload();
     setNow(null);
+    if (autoAdvanceRef.current && nextUp(state)) setCountdown(AUTO_ADVANCE_SECONDS);
   };
+  const autoAdvanceRef = useRef(autoAdvance);
+  autoAdvanceRef.current = autoAdvance;
+
+  // "Proceed automatically": count down, then start the next singer.
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      startNextRef.current();
+      return;
+    }
+    const id = setTimeout(() => setCountdown((c) => (c === null ? null : c - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [countdown]);
   player.onEnded = finish;
 
   const addRequest = (trackId: string) => {
@@ -77,13 +105,24 @@ export function ShowConsole() {
       await player.load(files.audioUri, up.request.settings);
       const cdg = files.cdgUri ? new CdgDecoder(await platformFiles.readBytes(files.cdgUri)) : null;
       const lrc = !cdg && files.lrcUri ? parseLrc(await platformFiles.readText(files.lrcUri)) : [];
-      setNow({ singerName: up.singer.name, title: track.title, artist: track.artist, lrc, cdg });
+      setNow({
+        requestId: up.request.requestId,
+        singerId: up.singer.id,
+        singerName: up.singer.name,
+        title: track.title,
+        artist: track.artist,
+        lrc,
+        cdg,
+      });
       setMessage(null);
       await player.play();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     }
   };
+
+  const startNextRef = useRef(startNext);
+  startNextRef.current = startNext;
 
   const lyric = now && now.lrc.length ? getSyncedLyricState(player.position * 1000, now.lrc) : null;
 
@@ -147,11 +186,44 @@ export function ShowConsole() {
         </Pressable>
       )}
 
+      {countdown !== null && nextUp(rotation) && (
+        <View style={styles.countdown}>
+          <Text style={styles.text}>
+            Starting <Text style={styles.bold}>{nextUp(rotation)!.singer.name}</Text> in {countdown}…
+          </Text>
+          <Btn label="Wait" onPress={() => setCountdown(null)} />
+          <Btn label="Start now" kind="primary" onPress={() => setCountdown(0)} />
+        </View>
+      )}
+
       {message && <Text style={styles.message}>{message}</Text>}
 
-      <Text style={styles.label}>Up next</Text>
-      {queue.length === 0 && <Text style={styles.muted}>Nobody waiting.</Text>}
-      {queue.slice(now ? 0 : 1).map(({ singer, request }) => (
+      <Pressable
+        style={styles.toggleRow}
+        onPress={() => {
+          const next = !autoAdvance;
+          setAutoAdvance(next);
+          setSetting(AUTO_ADVANCE_KEY, next ? '1' : '0');
+          if (!next) setCountdown(null);
+        }}
+      >
+        <Text style={styles.checkbox}>{autoAdvance ? '☑' : '☐'}</Text>
+        <Text style={styles.text}>Start the next singer automatically ({AUTO_ADVANCE_SECONDS} s after each song)</Text>
+      </Pressable>
+
+      <View style={styles.tabs}>
+        <Pressable style={[styles.tab, view === 'next' && styles.tabActive]} onPress={() => setView('next')}>
+          <Text style={styles.buttonText}>Up next</Text>
+        </Pressable>
+        <Pressable style={[styles.tab, view === 'rotation' && styles.tabActive]} onPress={() => setView('rotation')}>
+          <Text style={styles.buttonText}>Rotation ({rotation.singers.length})</Text>
+        </Pressable>
+      </View>
+      {view === 'rotation' && (
+        <RotationPanel rotation={rotation} onChange={(update) => setRotation(update)} singingId={now?.singerId} />
+      )}
+      {view === 'next' && queue.length === 0 && <Text style={styles.muted}>Nobody waiting.</Text>}
+      {view === 'next' && queue.slice(now ? 0 : 1).map(({ singer, request }) => (
         <View key={request.requestId} style={styles.queueRow}>
           <Text style={styles.text} numberOfLines={1}>
             <Text style={styles.bold}>{singer.name}</Text> · {trackLabel(request.trackId)}
@@ -197,6 +269,27 @@ export function ShowConsole() {
           </Text>
         </Pressable>
       ))}
+
+      {!now && (
+        <Pressable
+          style={styles.newSession}
+          onPress={() => {
+            if (!confirmNew) {
+              setConfirmNew(true);
+              setTimeout(() => setConfirmNew(false), 4000);
+              return;
+            }
+            setConfirmNew(false);
+            setCountdown(null);
+            setRotation(newSession());
+            setMessage('New session started. Song history and singers’ keys are kept.');
+          }}
+        >
+          <Text style={confirmNew ? styles.warnText : styles.muted}>
+            {confirmNew ? 'Tap again to clear tonight’s rotation' : 'New session (clear the rotation)'}
+          </Text>
+        </Pressable>
+      )}
     </ScrollView>
   );
 }
@@ -243,5 +336,22 @@ const styles = StyleSheet.create({
   resultRow: { paddingVertical: theme.spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#1D2533' },
   lyrics: { marginTop: theme.spacing.md },
   lyricActive: { color: theme.colors.accent, fontSize: 22, fontWeight: '700' },
+  countdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.card,
+    borderRadius: theme.radius.md,
+    padding: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+    flexWrap: 'wrap',
+  },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginVertical: theme.spacing.sm },
+  checkbox: { color: theme.colors.accent, fontSize: 20 },
+  tabs: { flexDirection: 'row', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+  tab: { backgroundColor: '#1D2533', borderRadius: theme.radius.md, paddingVertical: 8, paddingHorizontal: 14 },
+  tabActive: { backgroundColor: '#006C8F' },
+  newSession: { marginTop: theme.spacing.lg, paddingVertical: theme.spacing.md, alignItems: 'center' },
+  warnText: { color: theme.colors.warning, fontWeight: '700' },
   lyricNext: { color: theme.colors.textSecondary, fontSize: 18, marginTop: 4 },
 });
