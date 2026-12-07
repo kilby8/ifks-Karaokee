@@ -62,6 +62,26 @@ function registerFileAccess() {
     await fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data));
   });
   ipcMain.handle('ikfs:deleteFile', async (_e, p) => fs.rm(p, { force: true }));
+  // Renames a file in its own folder. Refuses a name with a folder in it, and
+  // never overwrites another file (a change of letter case only is allowed).
+  ipcMain.handle('ikfs:renameFile', async (_e, p, newName) => {
+    if (!newName || /[\\/]/.test(newName) || newName === '.' || newName === '..') {
+      throw new Error(`Not a valid file name: ${newName}`);
+    }
+    const target = path.join(path.dirname(p), newName);
+    if (target === p) return p;
+    const sameFile = target.toLowerCase() === p.toLowerCase();
+    if (!sameFile) {
+      try {
+        await fs.access(target);
+        throw new Error(`A file named "${newName}" is already there.`);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    await fs.rename(p, target);
+    return target;
+  });
   ipcMain.handle('ikfs:cacheFolder', async (_e, parts) => {
     const dir = path.join(app.getPath('userData'), 'cache', ...parts);
     await fs.mkdir(dir, { recursive: true });

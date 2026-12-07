@@ -14,6 +14,11 @@ export type PlatformFiles = {
   readText(uri: string): Promise<string>;
   writeBytes(uri: string, data: Uint8Array | string): Promise<void>;
   deleteFile(uri: string): Promise<void>;
+  /**
+   * Renames a file inside its own folder and returns its new URI. Fails if a
+   * different file already has that name.
+   */
+  renameFile(uri: string, newName: string): Promise<string>;
   /** A folder in the app's cache, created if needed. */
   cacheFolder(...parts: string[]): Promise<string>;
   /** The URI of `name` inside `folderUri`. */

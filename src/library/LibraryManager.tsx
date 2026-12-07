@@ -4,6 +4,7 @@ import { deleteTracks, findLibraryTracks, LibraryTrack } from '../db/database';
 import { confirmAction, notify } from '../ui/dialogs';
 import { darkKJTheme as theme } from '../ui/theme';
 import { DuplicatesPanel } from './DuplicatesPanel';
+import { RenamePanel } from './RenamePanel';
 import { deleteFilesFromDevice } from './deleteFiles';
 import { ScanPanel } from './ScanPanel';
 import { buildLibraryFilter } from './librarySearch';
@@ -18,7 +19,7 @@ export function LibraryManager() {
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleteFiles, setDeleteFiles] = useState(false);
-  const [mode, setMode] = useState<'all' | 'duplicates'>('all');
+  const [mode, setMode] = useState<'all' | 'duplicates' | 'rename'>('all');
 
   const tracks = useMemo(() => {
     void refresh;
@@ -79,7 +80,7 @@ export function LibraryManager() {
     <View style={styles.container}>
       <ScanPanel onScanned={() => setRefresh((n) => n + 1)} />
       <View style={styles.modes}>
-        {(['all', 'duplicates'] as const).map((m) => (
+        {(['all', 'duplicates', 'rename'] as const).map((m) => (
           <Pressable
             key={m}
             style={[styles.mode, mode === m && styles.modeActive]}
@@ -87,12 +88,14 @@ export function LibraryManager() {
             accessibilityRole="tab"
             accessibilityState={{ selected: mode === m }}
           >
-            <Text style={styles.buttonText}>{m === 'all' ? 'All songs' : 'Duplicates'}</Text>
+            <Text style={styles.buttonText}>{m === 'all' ? 'All songs' : m === 'duplicates' ? 'Duplicates' : 'Fix names'}</Text>
           </Pressable>
         ))}
       </View>
       {mode === 'duplicates' ? (
         <DuplicatesPanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
+      ) : mode === 'rename' ? (
+        <RenamePanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
       ) : (
       <>
       <TextInput
@@ -143,7 +146,7 @@ export function LibraryManager() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  modes: { flexDirection: 'row', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
   mode: {
     borderRadius: theme.radius.md,
     paddingVertical: theme.spacing.sm,

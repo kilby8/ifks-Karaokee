@@ -5,6 +5,45 @@ export type { FolderEntry } from './files.types';
 
 const asUri = (path: string) => (path.includes('://') ? path : `file://${path}`);
 
+/** Android cannot rename a file picked through the folder picker in place, so it is copied. Big videos are left alone. */
+const MAX_SAF_COPY_BYTES = 200 * 1024 * 1024;
+
+/**
+ * The folder holding a file picked through Android's folder picker:
+ * content://<provider>/tree/<tree>/document/<folder>%2F<file> -> .../document/<folder>.
+ */
+export function safParentUri(uri: string): string | null {
+  const match = uri.match(/^(content:\/\/[^/]+\/tree\/[^/]+\/document\/)(.+)$/);
+  if (!match) return null;
+  const doc = match[2];
+  const cut = doc.toUpperCase().lastIndexOf('%2F');
+  if (cut < 0) return null;
+  return match[1] + doc.slice(0, cut);
+}
+
+async function renameSafFile(uri: string, newName: string): Promise<string> {
+  const parentUri = safParentUri(uri);
+  if (!parentUri) throw new Error('Android did not say which folder this file is in.');
+  const source = new File(uri);
+  if (source.name === newName) return uri;
+  if (source.size > MAX_SAF_COPY_BYTES) throw new Error('Too big to rename on the phone. Rename it in the PC app.');
+  const folder = new Directory(parentUri);
+  const clash = folder.list().find((e) => e.name === newName);
+  if (clash) throw new Error(`A file named "${newName}" is already there.`);
+  const bytes = await source.bytes();
+  const copy = folder.createFile(newName, 'application/octet-stream');
+  try {
+    if (copy.name !== newName) throw new Error(`Android named the copy "${copy.name}".`);
+    copy.write(bytes);
+    if (copy.size !== bytes.length) throw new Error('The renamed copy came out the wrong size.');
+  } catch (error) {
+    copy.delete();
+    throw error;
+  }
+  source.delete();
+  return copy.uri;
+}
+
 export const files: PlatformFiles = {
   async pickFolder(initial) {
     try {
@@ -36,6 +75,20 @@ export const files: PlatformFiles = {
   async deleteFile(uri) {
     const file = new File(asUri(uri));
     if (file.exists) file.delete();
+  },
+  async renameFile(uri, newName) {
+    if (!newName || /[\\/]/.test(newName)) throw new Error(`Not a valid file name: ${newName}`);
+    if (!uri.startsWith('content://')) {
+      const file = new File(asUri(uri));
+      if (file.name === newName) return file.uri;
+      const target = new File(file.parentDirectory, newName);
+      if (target.exists && target.name.toLowerCase() !== file.name.toLowerCase()) {
+        throw new Error(`A file named "${newName}" is already there.`);
+      }
+      file.rename(newName);
+      return file.uri;
+    }
+    return renameSafFile(uri, newName);
   },
   async cacheFolder(...parts) {
     const dir = new Directory(Paths.cache, ...parts);

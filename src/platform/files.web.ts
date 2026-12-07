@@ -10,6 +10,7 @@ type DesktopBridge = {
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array | string): Promise<void>;
   deleteFile(path: string): Promise<void>;
+  renameFile?(path: string, newName: string): Promise<string>;
   cacheFolder(parts: string[]): Promise<string>;
   join(folder: string, name: string): string;
 };
@@ -32,6 +33,11 @@ export const files: PlatformFiles = {
   },
   writeBytes: (path, data) => bridge().writeFile(path, data),
   deleteFile: (path) => bridge().deleteFile(path),
+  async renameFile(path, newName) {
+    const b = bridge();
+    if (!b.renameFile) throw new Error('Update the IKFS desktop app to rename files.');
+    return b.renameFile(path, newName);
+  },
   cacheFolder: (...parts) => bridge().cacheFolder(parts),
   child: (folder, name) => bridge().join(folder, name),
 };
