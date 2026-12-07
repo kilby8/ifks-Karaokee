@@ -1,7 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { deleteTracks, findLibraryTracks, LibraryTrack } from '../db/database';
+import { confirmAction, notify } from '../ui/dialogs';
 import { darkKJTheme as theme } from '../ui/theme';
+import { DuplicatesPanel } from './DuplicatesPanel';
 import { deleteFilesFromDevice } from './deleteFiles';
 import { ScanPanel } from './ScanPanel';
 import { buildLibraryFilter } from './librarySearch';
@@ -16,6 +18,7 @@ export function LibraryManager() {
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleteFiles, setDeleteFiles] = useState(false);
+  const [mode, setMode] = useState<'all' | 'duplicates'>('all');
 
   const tracks = useMemo(() => {
     void refresh;
@@ -35,20 +38,18 @@ export function LibraryManager() {
     }
     setSelected(new Set());
     setRefresh((n) => n + 1);
-    Alert.alert('Done', message);
+    notify('Done', message);
   }, [chosen, deleteFiles]);
 
   const confirmDelete = () => {
     if (!chosen.length) return;
-    Alert.alert(
+    confirmAction(
       `Delete ${chosen.length} song${chosen.length === 1 ? '' : 's'}?`,
       deleteFiles
         ? 'They will be removed from the library AND their files will be permanently deleted from this device.'
         : 'They will be removed from the library. The files stay on the device and come back on the next scan.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: runDelete },
-      ]
+      'Delete',
+      runDelete
     );
   };
 
@@ -77,6 +78,23 @@ export function LibraryManager() {
   return (
     <View style={styles.container}>
       <ScanPanel onScanned={() => setRefresh((n) => n + 1)} />
+      <View style={styles.modes}>
+        {(['all', 'duplicates'] as const).map((m) => (
+          <Pressable
+            key={m}
+            style={[styles.mode, mode === m && styles.modeActive]}
+            onPress={() => setMode(m)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === m }}
+          >
+            <Text style={styles.buttonText}>{m === 'all' ? 'All songs' : 'Duplicates'}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {mode === 'duplicates' ? (
+        <DuplicatesPanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
+      ) : (
+      <>
       <TextInput
         style={styles.search}
         value={term}
@@ -117,12 +135,23 @@ export function LibraryManager() {
         initialNumToRender={30}
         ListEmptyComponent={<Text style={styles.path}>No matching songs.</Text>}
       />
+      </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  modes: { flexDirection: 'row', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+  mode: {
+    borderRadius: theme.radius.md,
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.card,
+  },
+  modeActive: { backgroundColor: theme.colors.card, borderColor: theme.colors.accent },
   search: {
     backgroundColor: theme.colors.card,
     color: theme.colors.textPrimary,
