@@ -273,3 +273,50 @@ export function allTracksForDuplicates(): {
 }[] {
   return getDb().getAllSync('SELECT id, artist, title, extension, source_path, disc_id, play_count FROM tracks');
 }
+
+/** What the rename tool needs for every track. */
+export function allTracksForRename(): Pick<
+  TrackRow,
+  'id' | 'artist' | 'title' | 'extension' | 'source_path' | 'cdg_path' | 'lrc_path' | 'disc_id'
+>[] {
+  return getDb().getAllSync(
+    'SELECT id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id FROM tracks ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE'
+  );
+}
+
+/**
+ * After a song's files were renamed: moves the track to its new paths and new
+ * id (ids are built from the main file's path), keeping its play history and
+ * every singer's key and tempo for it.
+ */
+export function moveTrackFiles(
+  oldId: string,
+  paths: { source_path: string; cdg_path: string | null; lrc_path: string | null }
+): string {
+  const db = getDb();
+  const newId = `track:${paths.source_path}`;
+  const names = [paths.source_path, paths.cdg_path, paths.lrc_path]
+    .filter((p): p is string => Boolean(p))
+    .map((p) => p.split(/[\\/]/).pop()!.toLowerCase())
+    .join(' | ');
+  db.withTransactionSync(() => {
+    if (newId === oldId) {
+      db.runSync('UPDATE tracks SET source_path = ?, cdg_path = ?, lrc_path = ?, file_names = ? WHERE id = ?', [
+        paths.source_path, paths.cdg_path, paths.lrc_path, names, oldId,
+      ]);
+      return;
+    }
+    // A stale row left at the new path (an old scan) would block the move.
+    db.runSync('DELETE FROM tracks WHERE id = ? OR source_path = ?', [newId, paths.source_path]);
+    db.runSync(
+      `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, file_names, search_text, is_top_hit, play_count, last_sung_at, metadata_json)
+       SELECT ?, artist, title, extension, ?, ?, ?, disc_id, ?, search_text, is_top_hit, play_count, last_sung_at, metadata_json
+       FROM tracks WHERE id = ?`,
+      [newId, paths.source_path, paths.cdg_path, paths.lrc_path, names, oldId]
+    );
+    db.runSync('UPDATE performances SET track_id = ? WHERE track_id = ?', [newId, oldId]);
+    db.runSync('UPDATE OR REPLACE singer_song_prefs SET track_id = ? WHERE track_id = ?', [newId, oldId]);
+    db.runSync('DELETE FROM tracks WHERE id = ?', [oldId]);
+  });
+  return newId;
+}
