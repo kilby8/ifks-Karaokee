@@ -11,6 +11,7 @@ type DesktopBridge = {
   writeFile(path: string, data: Uint8Array | string): Promise<void>;
   deleteFile(path: string): Promise<void>;
   renameFile?(path: string, newName: string): Promise<string>;
+  fileSize?(path: string): Promise<number | null>;
   cacheFolder(parts: string[]): Promise<string>;
   join(folder: string, name: string): string;
 };
@@ -28,6 +29,13 @@ export const files: PlatformFiles = {
   },
   exists: (path) => bridge().exists(path),
   readBytes: (path) => bridge().readFile(path),
+  async fileSize(path) {
+    const b = bridge();
+    if (b.fileSize) return b.fileSize(path);
+    // Older desktop app: read the file to measure it.
+    if (!(await b.exists(path))) return null;
+    return (await b.readFile(path)).length;
+  },
   async readText(path) {
     return new TextDecoder().decode(await bridge().readFile(path));
   },
