@@ -21,6 +21,15 @@ export type PlatformFiles = {
    * different file already has that name.
    */
   renameFile(uri: string, newName: string): Promise<string>;
+  /** The folder `name` inside `folderUri`, created if needed. Returns its URI. */
+  ensureFolder(folderUri: string, name: string): Promise<string>;
+  /**
+   * Moves a file into another folder, keeping its name, and returns its new
+   * URI. Fails if that folder already has a file with that name.
+   */
+  moveFile(uri: string, folderUri: string): Promise<string>;
+  /** The folder a file is in, or null if it cannot be worked out. */
+  parentFolder(uri: string): string | null;
   /** A folder in the app's cache, created if needed. */
   cacheFolder(...parts: string[]): Promise<string>;
   /** The URI of `name` inside `folderUri`. */

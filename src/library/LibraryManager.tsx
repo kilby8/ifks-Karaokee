@@ -5,13 +5,14 @@ import { confirmAction, notify } from '../ui/dialogs';
 import { darkKJTheme as theme } from '../ui/theme';
 import { DuplicatesPanel } from './DuplicatesPanel';
 import { HealthPanel } from './HealthPanel';
+import { OrganizePanel } from './OrganizePanel';
 import { RenamePanel } from './RenamePanel';
 import { deleteFilesFromDevice } from './deleteFiles';
 import { ScanPanel } from './ScanPanel';
 import { buildLibraryFilter } from './librarySearch';
 import { allSelected, toggleSelectAll, toggleSelected, visibleSelection } from './selection';
 
-const MODE_LABELS = { all: 'All songs', duplicates: 'Duplicates', rename: 'Fix names', health: 'Health check' };
+const MODE_LABELS = { all: 'All songs', duplicates: 'Duplicates', rename: 'Fix names', organize: 'Folders', health: 'Health check' };
 
 /**
  * Library cleanup screen: search file names (e.g. "instrumental"), select all
@@ -22,7 +23,7 @@ export function LibraryManager() {
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleteFiles, setDeleteFiles] = useState(false);
-  const [mode, setMode] = useState<'all' | 'duplicates' | 'rename' | 'health'>('all');
+  const [mode, setMode] = useState<'all' | 'duplicates' | 'rename' | 'organize' | 'health'>('all');
 
   const tracks = useMemo(() => {
     void refresh;
@@ -83,7 +84,7 @@ export function LibraryManager() {
     <View style={styles.container}>
       <ScanPanel onScanned={() => setRefresh((n) => n + 1)} />
       <View style={styles.modes}>
-        {(['all', 'duplicates', 'rename', 'health'] as const).map((m) => (
+        {(['all', 'duplicates', 'rename', 'organize', 'health'] as const).map((m) => (
           <Pressable
             key={m}
             style={[styles.mode, mode === m && styles.modeActive]}
@@ -99,6 +100,8 @@ export function LibraryManager() {
         <DuplicatesPanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
       ) : mode === 'health' ? (
         <HealthPanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
+      ) : mode === 'organize' ? (
+        <OrganizePanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
       ) : mode === 'rename' ? (
         <RenamePanel refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
       ) : (
