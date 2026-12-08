@@ -260,3 +260,16 @@ export function getTrackById(id: string): TrackRow | null {
 export function allTracksForCloud(): { id: string; artist: string; title: string; extension: string }[] {
   return getDb().getAllSync('SELECT id, artist, title, extension FROM tracks');
 }
+
+/** What the duplicate finder needs for every track. */
+export function allTracksForDuplicates(): {
+  id: string;
+  artist: string;
+  title: string;
+  extension: string;
+  source_path: string;
+  disc_id: string | null;
+  play_count: number;
+}[] {
+  return getDb().getAllSync('SELECT id, artist, title, extension, source_path, disc_id, play_count FROM tracks');
+}
