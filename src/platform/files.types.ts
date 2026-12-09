@@ -11,6 +11,8 @@ export type PlatformFiles = {
   listFolder(uri: string): Promise<FolderEntry[]>;
   exists(uri: string): Promise<boolean>;
   readBytes(uri: string): Promise<Uint8Array>;
+  /** Size in bytes, or null if the file is not there. */
+  fileSize(uri: string): Promise<number | null>;
   readText(uri: string): Promise<string>;
   writeBytes(uri: string, data: Uint8Array | string): Promise<void>;
   deleteFile(uri: string): Promise<void>;

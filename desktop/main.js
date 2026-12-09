@@ -56,6 +56,13 @@ function registerFileAccess() {
       return false;
     }
   });
+  ipcMain.handle('ikfs:fileSize', async (_e, p) => {
+    try {
+      return (await fs.stat(p)).size;
+    } catch {
+      return null;
+    }
+  });
   ipcMain.handle('ikfs:readFile', async (_e, p) => new Uint8Array(await fs.readFile(p)));
   ipcMain.handle('ikfs:writeFile', async (_e, p, data) => {
     await fs.mkdir(path.dirname(p), { recursive: true });

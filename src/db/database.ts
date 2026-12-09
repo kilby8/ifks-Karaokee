@@ -320,3 +320,13 @@ export function moveTrackFiles(
   });
   return newId;
 }
+
+/** What the health check needs for every track. */
+export function allTracksForHealth(): Pick<
+  TrackRow,
+  'id' | 'artist' | 'title' | 'extension' | 'source_path' | 'cdg_path' | 'lrc_path'
+>[] {
+  return getDb().getAllSync(
+    'SELECT id, artist, title, extension, source_path, cdg_path, lrc_path FROM tracks ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE'
+  );
+}

@@ -65,6 +65,14 @@ export const files: PlatformFiles = {
     }
   },
   readBytes: (uri) => new File(asUri(uri)).bytes(),
+  async fileSize(uri) {
+    try {
+      const file = new File(asUri(uri));
+      return file.exists ? file.size : null;
+    } catch {
+      return null;
+    }
+  },
   readText: (uri) => new File(asUri(uri)).text(),
   async writeBytes(uri, data) {
     const file = new File(asUri(uri));
