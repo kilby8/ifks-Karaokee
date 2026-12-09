@@ -17,6 +17,11 @@ export type PlatformFiles = {
   writeBytes(uri: string, data: Uint8Array | string): Promise<void>;
   deleteFile(uri: string): Promise<void>;
   /**
+   * Replaces the contents of an existing file in place, keeping its name and
+   * folder. Used to write tags into song files.
+   */
+  replaceBytes(uri: string, data: Uint8Array): Promise<void>;
+  /**
    * Renames a file inside its own folder and returns its new URI. Fails if a
    * different file already has that name.
    */

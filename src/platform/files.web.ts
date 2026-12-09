@@ -43,6 +43,10 @@ export const files: PlatformFiles = {
   },
   writeBytes: (path, data) => bridge().writeFile(path, data),
   deleteFile: (path) => bridge().deleteFile(path),
+  async replaceBytes(path, data) {
+    if (!(await bridge().exists(path))) throw new Error('The file is not there any more.');
+    await bridge().writeFile(path, data);
+  },
   async ensureFolder(folder, name) {
     const b = bridge();
     if (!b.ensureFolder) throw new Error('Update the IKFS desktop app to organize folders.');
