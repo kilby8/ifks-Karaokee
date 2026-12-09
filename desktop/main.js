@@ -56,6 +56,32 @@ function registerFileAccess() {
       return false;
     }
   });
+  ipcMain.handle('ikfs:ensureFolder', async (_e, folder, name) => {
+    if (!name || /[\\/]/.test(name) || name === '.' || name === '..') throw new Error(`Not a valid folder name: ${name}`);
+    const dir = path.join(folder, name);
+    await fs.mkdir(dir, { recursive: true });
+    return dir;
+  });
+  // Moves a file into another folder, keeping its name. Never overwrites.
+  ipcMain.handle('ikfs:moveFile', async (_e, p, folder) => {
+    const target = path.join(folder, path.basename(p));
+    if (target === p) return p;
+    try {
+      await fs.access(target);
+      throw new Error(`"${path.basename(p)}" is already in ${folder}.`);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    try {
+      await fs.rename(p, target);
+    } catch (error) {
+      if (error.code !== 'EXDEV') throw error;
+      // Another drive: copy, then remove the original.
+      await fs.copyFile(p, target, require('node:fs').constants.COPYFILE_EXCL);
+      await fs.rm(p);
+    }
+    return target;
+  });
   ipcMain.handle('ikfs:fileSize', async (_e, p) => {
     try {
       return (await fs.stat(p)).size;

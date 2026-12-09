@@ -12,6 +12,8 @@ type DesktopBridge = {
   deleteFile(path: string): Promise<void>;
   renameFile?(path: string, newName: string): Promise<string>;
   fileSize?(path: string): Promise<number | null>;
+  ensureFolder?(folder: string, name: string): Promise<string>;
+  moveFile?(path: string, folder: string): Promise<string>;
   cacheFolder(parts: string[]): Promise<string>;
   join(folder: string, name: string): string;
 };
@@ -41,6 +43,20 @@ export const files: PlatformFiles = {
   },
   writeBytes: (path, data) => bridge().writeFile(path, data),
   deleteFile: (path) => bridge().deleteFile(path),
+  async ensureFolder(folder, name) {
+    const b = bridge();
+    if (!b.ensureFolder) throw new Error('Update the IKFS desktop app to organize folders.');
+    return b.ensureFolder(folder, name);
+  },
+  async moveFile(path, folder) {
+    const b = bridge();
+    if (!b.moveFile) throw new Error('Update the IKFS desktop app to organize folders.');
+    return b.moveFile(path, folder);
+  },
+  parentFolder(path) {
+    const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+    return cut > 0 ? path.slice(0, cut) : null;
+  },
   async renameFile(path, newName) {
     const b = bridge();
     if (!b.renameFile) throw new Error('Update the IKFS desktop app to rename files.');

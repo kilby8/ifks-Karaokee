@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('ikfsDesktop', {
   readFile: (p) => ipcRenderer.invoke('ikfs:readFile', p),
   writeFile: (p, data) => ipcRenderer.invoke('ikfs:writeFile', p, data),
   deleteFile: (p) => ipcRenderer.invoke('ikfs:deleteFile', p),
+  ensureFolder: (folder, name) => ipcRenderer.invoke('ikfs:ensureFolder', folder, name),
+  moveFile: (p, folder) => ipcRenderer.invoke('ikfs:moveFile', p, folder),
   fileSize: (p) => ipcRenderer.invoke('ikfs:fileSize', p),
   renameFile: (p, newName) => ipcRenderer.invoke('ikfs:renameFile', p, newName),
   cacheFolder: (parts) => ipcRenderer.invoke('ikfs:cacheFolder', parts),

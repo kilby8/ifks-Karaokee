@@ -330,3 +330,10 @@ export function allTracksForHealth(): Pick<
     'SELECT id, artist, title, extension, source_path, cdg_path, lrc_path FROM tracks ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE'
   );
 }
+
+/** What organizing into folders needs for every track. */
+export function allTracksForOrganize(): Pick<TrackRow, 'id' | 'artist' | 'title' | 'source_path' | 'cdg_path' | 'lrc_path'>[] {
+  return getDb().getAllSync(
+    'SELECT id, artist, title, source_path, cdg_path, lrc_path FROM tracks ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE'
+  );
+}

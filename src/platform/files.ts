@@ -98,6 +98,27 @@ export const files: PlatformFiles = {
     }
     return renameSafFile(uri, newName);
   },
+  async ensureFolder(folderUri, name) {
+    if (!name || /[\\/]/.test(name)) throw new Error(`Not a valid folder name: ${name}`);
+    const folder = new Directory(folderUri);
+    const existing = folder.list().find((e) => e instanceof Directory && e.name === name);
+    if (existing) return existing.uri;
+    return folder.createDirectory(name).uri;
+  },
+  async moveFile(uri, folderUri) {
+    const file = new File(asUri(uri));
+    const folder = new Directory(folderUri);
+    if (folder.list().some((e) => e.name === file.name)) {
+      throw new Error(`"${file.name}" is already in that folder.`);
+    }
+    await file.move(folder);
+    return file.uri;
+  },
+  parentFolder(uri) {
+    if (uri.startsWith('content://')) return safParentUri(uri);
+    const cut = uri.lastIndexOf('/');
+    return cut > 0 ? uri.slice(0, cut) : null;
+  },
   async cacheFolder(...parts) {
     const dir = new Directory(Paths.cache, ...parts);
     dir.create({ intermediates: true, idempotent: true });
