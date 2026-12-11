@@ -90,9 +90,13 @@ function registerFileAccess() {
     }
   });
   ipcMain.handle('ikfs:readFile', async (_e, p) => new Uint8Array(await fs.readFile(p)));
+  // Writes to a temporary file first and then swaps it in, so a failed write
+  // never leaves a half-written song.
   ipcMain.handle('ikfs:writeFile', async (_e, p, data) => {
     await fs.mkdir(path.dirname(p), { recursive: true });
-    await fs.writeFile(p, typeof data === 'string' ? data : Buffer.from(data));
+    const tmp = `${p}.ikfs-tmp`;
+    await fs.writeFile(tmp, typeof data === 'string' ? data : Buffer.from(data));
+    await fs.rename(tmp, p);
   });
   ipcMain.handle('ikfs:deleteFile', async (_e, p) => fs.rm(p, { force: true }));
   // Renames a file in its own folder. Refuses a name with a folder in it, and

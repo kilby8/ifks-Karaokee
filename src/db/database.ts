@@ -68,11 +68,29 @@ const SCHEMA = `
 
 let database: SQLite.SQLiteDatabase | null = null;
 
+/** Columns added after the first release, so older libraries get them on open. */
+const ADDED_TRACK_COLUMNS: [string, string][] = [
+  ['album', "TEXT NOT NULL DEFAULT ''"],
+  ['year', "TEXT NOT NULL DEFAULT ''"],
+  ['track_no', "TEXT NOT NULL DEFAULT ''"],
+  // 1 once the KJ edited the tags: a rescan then keeps their artist, title and disc ID.
+  ['tags_edited', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+function addColumnsSql(existing: string[]) {
+  return ADDED_TRACK_COLUMNS.filter(([name]) => !existing.includes(name))
+    .map(([name, type]) => `ALTER TABLE tracks ADD COLUMN ${name} ${type};`)
+    .join('\n');
+}
+
 /** Opens the database and creates the tables the first time it is used. */
 export function getDb(): SQLite.SQLiteDatabase {
   if (!database) {
     database = SQLite.openDatabaseSync('ikfs.db');
     database.execSync(SCHEMA);
+    const cols = database.getAllSync<{ name: string }>('PRAGMA table_info(tracks)').map((c) => c.name);
+    const sql = addColumnsSql(cols);
+    if (sql) database.execSync(sql);
   }
   return database;
 }
@@ -90,20 +108,23 @@ export async function prepareDatabase(): Promise<void> {
   if (database) return;
   const db = await SQLite.openDatabaseAsync('ikfs.db');
   await db.execAsync(SCHEMA);
+  const cols = (await db.getAllAsync<{ name: string }>('PRAGMA table_info(tracks)')).map((c) => c.name);
+  const sql = addColumnsSql(cols);
+  if (sql) await db.execAsync(sql);
   database = db;
 }
 
 const UPSERT_SQL = `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, file_names, search_text, is_top_hit, play_count, last_sung_at, metadata_json)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(source_path) DO UPDATE SET
-    artist=excluded.artist,
-    title=excluded.title,
+    artist=CASE WHEN tracks.tags_edited = 1 THEN tracks.artist ELSE excluded.artist END,
+    title=CASE WHEN tracks.tags_edited = 1 THEN tracks.title ELSE excluded.title END,
     extension=excluded.extension,
     cdg_path=excluded.cdg_path,
     lrc_path=excluded.lrc_path,
-    disc_id=excluded.disc_id,
+    disc_id=CASE WHEN tracks.tags_edited = 1 THEN tracks.disc_id ELSE excluded.disc_id END,
     file_names=excluded.file_names,
-    search_text=excluded.search_text,
+    search_text=CASE WHEN tracks.tags_edited = 1 THEN tracks.search_text ELSE excluded.search_text END,
     is_top_hit=excluded.is_top_hit,
     metadata_json=COALESCE(excluded.metadata_json, tracks.metadata_json)`;
 
@@ -309,8 +330,8 @@ export function moveTrackFiles(
     // A stale row left at the new path (an old scan) would block the move.
     db.runSync('DELETE FROM tracks WHERE id = ? OR source_path = ?', [newId, paths.source_path]);
     db.runSync(
-      `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, file_names, search_text, is_top_hit, play_count, last_sung_at, metadata_json)
-       SELECT ?, artist, title, extension, ?, ?, ?, disc_id, ?, search_text, is_top_hit, play_count, last_sung_at, metadata_json
+      `INSERT INTO tracks (id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, file_names, search_text, is_top_hit, play_count, last_sung_at, metadata_json, album, year, track_no, tags_edited)
+       SELECT ?, artist, title, extension, ?, ?, ?, disc_id, ?, search_text, is_top_hit, play_count, last_sung_at, metadata_json, album, year, track_no, tags_edited
        FROM tracks WHERE id = ?`,
       [newId, paths.source_path, paths.cdg_path, paths.lrc_path, names, oldId]
     );
@@ -336,4 +357,40 @@ export function allTracksForOrganize(): Pick<TrackRow, 'id' | 'artist' | 'title'
   return getDb().getAllSync(
     'SELECT id, artist, title, source_path, cdg_path, lrc_path FROM tracks ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE'
   );
+}
+
+/** One row of the library table: everything the tag editor shows. */
+export type TagRow = Pick<TrackRow, 'id' | 'artist' | 'title' | 'extension' | 'source_path' | 'cdg_path' | 'lrc_path' | 'disc_id'> & {
+  album: string;
+  year: string;
+  track_no: string;
+  tags_edited: number;
+};
+
+/** Every track with its tags, for the library table. */
+export function allTracksForTags(): TagRow[] {
+  return getDb().getAllSync(
+    `SELECT id, artist, title, extension, source_path, cdg_path, lrc_path, disc_id, album, year, track_no, tags_edited
+     FROM tracks ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE`
+  );
+}
+
+export type TagValues = { artist: string; title: string; album: string; disc_id: string; year: string; track_no: string };
+
+/**
+ * Saves edited tags for many tracks in one go. The tracks are marked as
+ * edited, so a rescan keeps the KJ's artist, title and disc ID instead of
+ * reading them from the file name again.
+ */
+export function saveTags(changes: { id: string; tags: TagValues }[], searchText: (artist: string, title: string) => string) {
+  const db = getDb();
+  db.withTransactionSync(() => {
+    for (const { id, tags } of changes) {
+      db.runSync(
+        `UPDATE tracks SET artist = ?, title = ?, album = ?, disc_id = ?, year = ?, track_no = ?, search_text = ?, tags_edited = 1
+         WHERE id = ?`,
+        [tags.artist, tags.title, tags.album, tags.disc_id || null, tags.year, tags.track_no, searchText(tags.artist, tags.title), id]
+      );
+    }
+  });
 }

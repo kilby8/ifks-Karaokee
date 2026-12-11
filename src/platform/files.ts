@@ -80,6 +80,18 @@ export const files: PlatformFiles = {
     file.create();
     file.write(data);
   },
+  async replaceBytes(uri, data) {
+    const file = new File(asUri(uri));
+    if (!file.exists) throw new Error('The file is not there any more.');
+    // Written over in place: deleting first would lose the song if Android
+    // then refused to create it again (files from the folder picker). Android
+    // may not cut such a file shorter, so a shorter write is refused.
+    if (uri.startsWith('content://') && file.size > data.length) {
+      throw new Error('This file would get shorter, which the phone cannot do safely. Write its tags in the PC app.');
+    }
+    file.write(data);
+    if (file.size !== data.length) throw new Error('The file came out the wrong size.');
+  },
   async deleteFile(uri) {
     const file = new File(asUri(uri));
     if (file.exists) file.delete();
